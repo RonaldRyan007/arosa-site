@@ -61,7 +61,7 @@
 <div class="veu"></div>
 <main>
   <img class="logo" src="/img/elysium.webp" alt="Elysium">
-  <p class="chamada" id="chamada">A próxima sessão começa hoje às 22h30</p>
+  <p class="chamada" id="chamada">27 de novembro · 22h30</p>
   <div class="relogio" id="relogio" role="timer" aria-live="off">
     <div class="bloco" id="b-d" hidden><span class="num" id="d">0</span><span class="rot">dias</span></div>
     <div class="bloco"><span class="num" id="h">00</span><span class="rot">horas</span></div>
@@ -80,12 +80,11 @@ const ALVO = new Date((Q.get('para') || '2026-11-27T22:30') + ':00-03:00');
 // ── contagem ──
 const $ = (id) => document.getElementById(id), dois = (n) => String(n).padStart(2, '0');
 const mostra = (id, v) => { const el = $(id); if (el.textContent !== v) { el.textContent = v; el.classList.remove('bate'); void el.offsetWidth; el.classList.add('bate'); } };
-const hhmm = ALVO.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).replace(':', 'h');
-const mesmoDia = ALVO.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) === new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
-$('chamada').textContent = `A próxima sessão começa ${mesmoDia ? 'hoje' : ALVO.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' })} às ${hhmm}`;
+const tz = { timeZone: 'America/Sao_Paulo' };
+$('chamada').textContent = `${ALVO.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', ...tz })} · ${ALVO.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', ...tz }).replace(':', 'h')}`;
 const tique = () => {
   const falta = Math.max(0, Math.floor((ALVO - Date.now()) / 1000));
-  if (!falta) { $('relogio').hidden = true; $('chamada').textContent = 'Elysium'; $('comecou').hidden = false; return; }
+  if (!falta) { $('relogio').hidden = true; $('comecou').hidden = false; return; }
   const d = Math.floor(falta / 86400);
   $('b-d').hidden = !d; mostra('d', String(d));
   mostra('h', dois(Math.floor(falta / 3600) % 24)); mostra('m', dois(Math.floor(falta / 60) % 60)); mostra('s', dois(falta % 60));
