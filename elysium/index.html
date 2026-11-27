@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elysium — contagem para a sessão</title>
+<meta name="description" content="Elysium, o RPG da ROSA: a próxima sessão começa hoje às 22h30.">
+<meta property="og:title" content="Elysium — a sessão começa às 22h30">
+<meta property="og:image" content="https://arosa.net.br/img/elysium.webp">
+<link rel="icon" href="/img/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ouro1: #f7dc97; --ouro2: #d9a548; --ouro3: #a9742a; --lilas: #6b5fb5; }
+  html, body { margin: 0; height: 100%; background: #07060d; overflow: hidden; color: #f4ead2; font-family: Cinzel, Georgia, serif; }
+
+  /* cenários ao fundo: dois quadros que se revezam com fade */
+  .cena { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity 2.4s ease; pointer-events: none; }
+  .cena.on { opacity: 1; }
+  img.cena { object-fit: cover; animation: kenburns 9s ease-in-out infinite alternate; }
+  @keyframes kenburns { from { transform: scale(1.04) translate(-1%, 0); } to { transform: scale(1.14) translate(1.5%, -1.5%); } }
+
+  /* escurece as bordas e o centro-baixo para o texto ler bem sobre qualquer mapa */
+  .veu { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, rgba(7, 6, 13, .15) 0 30%, rgba(7, 6, 13, .6) 75%, rgba(7, 6, 13, .92) 100%),
+                linear-gradient(to bottom, rgba(7, 6, 13, .4), rgba(7, 6, 13, .15) 30%, rgba(12, 8, 30, .45) 55%, rgba(7, 6, 13, .85)); }
+
+  main { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(10px, 3vh, 34px); padding: 3vh 4vw; text-align: center; }
+  .logo { width: min(940px, 92vw); max-height: 42vh; object-fit: contain; filter: drop-shadow(0 6px 28px rgba(0, 0, 0, .55)); animation: flutua 7s ease-in-out infinite, surge 2.4s ease-out both; }
+  @keyframes flutua { 50% { transform: translateY(-10px); } }
+  @keyframes surge { from { opacity: 0; transform: translateY(16px) scale(.97); } }
+
+  .chamada { margin: 0; font-size: clamp(14px, 1.9vw, 22px); letter-spacing: .32em; text-transform: uppercase; color: var(--ouro1); text-shadow: 0 2px 10px #000;
+    padding: .55em 1.4em; border-radius: 999px; background: rgba(14, 10, 32, .62); backdrop-filter: blur(6px); animation: surge 2.4s .5s ease-out both; }
+  .relogio { display: flex; gap: clamp(8px, 2vw, 26px); animation: surge 2.4s .8s ease-out both; }
+  .relogio[hidden] { display: none; }
+  .bloco { min-width: clamp(76px, 13vw, 168px); padding: clamp(10px, 1.6vw, 20px) clamp(8px, 1.4vw, 18px) clamp(8px, 1.2vw, 14px);
+    border: 1px solid rgba(232, 190, 104, .55); border-radius: 14px; background: rgba(24, 18, 48, .7); backdrop-filter: blur(6px);
+    box-shadow: inset 0 0 24px rgba(107, 95, 181, .35), 0 8px 30px rgba(0, 0, 0, .45); }
+  .bloco[hidden] { display: none; }
+  .num { display: block; font-size: clamp(40px, 8vw, 108px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+    background: linear-gradient(to bottom, var(--ouro1), var(--ouro2) 55%, var(--ouro3)); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .5)); }
+  .rot { display: block; margin-top: .45em; font-size: clamp(10px, 1.1vw, 14px); letter-spacing: .28em; text-transform: uppercase; color: #d9cdf5; }
+  .num.bate { animation: bate .5s ease-out; }
+  @keyframes bate { from { transform: scale(1.08); filter: drop-shadow(0 0 14px rgba(247, 220, 151, .8)); } }
+
+  .comecou { margin: 0; font-size: clamp(28px, 5vw, 64px); font-weight: 700; letter-spacing: .08em; color: var(--ouro1); text-shadow: 0 0 30px rgba(247, 220, 151, .6), 0 3px 12px #000; animation: surge 2s ease-out both, flutua 5s ease-in-out infinite; }
+  .comecou[hidden] { display: none; }
+
+  .local { position: fixed; left: 22px; bottom: 18px; margin: 0; font-size: 13px; letter-spacing: .22em; text-transform: uppercase; color: #e9dcbc; opacity: 0; transition: opacity 1.6s; text-shadow: 0 1px 6px #000; }
+  .local.on { opacity: .85; }
+  .local::before { content: "✦ "; color: var(--ouro2); }
+
+  @media (prefers-reduced-motion: reduce) { .logo, .comecou, img.cena { animation: none; } }
+</style>
+</head>
+<body>
+<div id="cenas"></div>
+<div class="veu"></div>
+<main>
+  <img class="logo" src="/img/elysium.webp" alt="Elysium">
+  <p class="chamada" id="chamada">A próxima sessão começa hoje às 22h30</p>
+  <div class="relogio" id="relogio" role="timer" aria-live="off">
+    <div class="bloco" id="b-d" hidden><span class="num" id="d">0</span><span class="rot">dias</span></div>
+    <div class="bloco"><span class="num" id="h">00</span><span class="rot">horas</span></div>
+    <div class="bloco"><span class="num" id="m">00</span><span class="rot">minutos</span></div>
+    <div class="bloco"><span class="num" id="s">00</span><span class="rot">segundos</span></div>
+  </div>
+  <p class="comecou" id="comecou" hidden>A sessão começou!</p>
+</main>
+<p class="local" id="local"></p>
+
+<script>
+// Horário da sessão (Brasília). Para outra data: ?para=2026-12-04T22:30
+const Q = new URLSearchParams(location.search);
+const ALVO = new Date((Q.get('para') || '2026-11-27T22:30') + ':00-03:00');
+
+// ── contagem ──
+const $ = (id) => document.getElementById(id), dois = (n) => String(n).padStart(2, '0');
+const mostra = (id, v) => { const el = $(id); if (el.textContent !== v) { el.textContent = v; el.classList.remove('bate'); void el.offsetWidth; el.classList.add('bate'); } };
+const hhmm = ALVO.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).replace(':', 'h');
+const mesmoDia = ALVO.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) === new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+$('chamada').textContent = `A próxima sessão começa ${mesmoDia ? 'hoje' : ALVO.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' })} às ${hhmm}`;
+const tique = () => {
+  const falta = Math.max(0, Math.floor((ALVO - Date.now()) / 1000));
+  if (!falta) { $('relogio').hidden = true; $('chamada').textContent = 'Elysium'; $('comecou').hidden = false; return; }
+  const d = Math.floor(falta / 86400);
+  $('b-d').hidden = !d; mostra('d', String(d));
+  mostra('h', dois(Math.floor(falta / 3600) % 24)); mostra('m', dois(Math.floor(falta / 60) % 60)); mostra('s', dois(falta % 60));
+  document.title = `${d ? d + 'd ' : ''}${dois(Math.floor(falta / 3600) % 24)}:${dois(Math.floor(falta / 60) % 60)}:${dois(falta % 60)} — Elysium`;
+  setTimeout(tique, 1000 - (Date.now() % 1000) + 5);
+};
+tique();
+
+// ── cenários: cada mapa 3D passeia ~32 s (4 tomadas de câmera), depois troca com fade ──
+const MAPAS = [['taverna', 'A Tartaruga Celestial'], ['floresta', 'Floresta Áurea'], ['lua', 'A Meia-Lua dos Rhems'], ['impasse', 'O Impasse']];
+const TEMPO = Math.max(12, +Q.get('ciclo') || 32) * 1000, ANTES = 6000; // o próximo começa a carregar 6 s antes (o WebGPU compila os shaders)
+const caixa = $('cenas'), local = $('local');
+const gpu = !!navigator.gpu;
+let i = 0, atual = null, prox = null;
+
+function cria(k) {
+  const [chave] = MAPAS[k];
+  let el;
+  if (gpu) {
+    el = document.createElement('iframe');
+    el.src = `/mapas/${chave}/?cine&k=${Math.floor(Math.random() * 6)}`;
+    el.setAttribute('tabindex', '-1'); el.setAttribute('aria-hidden', 'true');
+  } else { // sem WebGPU: a capa do mapa com zoom lento
+    el = document.createElement('img'); el.src = `/mapas/${chave}/capa.jpg`; el.alt = '';
+  }
+  el.className = 'cena';
+  caixa.append(el);
+  return el;
+}
+function entra(el, k) {
+  requestAnimationFrame(() => el.classList.add('on'));
+  local.classList.remove('on');
+  setTimeout(() => { local.textContent = MAPAS[k][1]; local.classList.add('on'); }, 1200);
+  const velho = atual; atual = el;
+  if (velho) { velho.classList.remove('on'); setTimeout(() => velho.remove(), 2600); }
+}
+// O mapa avisa quando desenhou os primeiros quadros (compilar os shaders leva alguns segundos); só então entra o fade.
+addEventListener('message', (e) => {
+  if (e.origin !== location.origin || e.data !== 'mapa-pronto') return;
+  const f = [...caixa.children].find((x) => x.contentWindow === e.source);
+  if (f) { f.pronto = true; f.quandoPronto?.(); }
+});
+const pronto = (el) => new Promise((ok) => { if (!gpu || el.pronto) return ok(); el.quandoPronto = ok; setTimeout(ok, 15000); });
+async function ciclo() {
+  const k = i++ % MAPAS.length;
+  const el = prox || cria(k); prox = null;
+  await pronto(el);
+  entra(el, k);
+  setTimeout(() => { prox = cria(i % MAPAS.length); }, TEMPO - ANTES);
+  setTimeout(ciclo, TEMPO);
+}
+setTimeout(ciclo, 3200); // a logo e a contagem aparecem primeiro; compilar o mapa trava a página por alguns segundos
+</script>
+</body>
+</html>

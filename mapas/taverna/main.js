@@ -1278,8 +1278,10 @@ if (CAPTURE) {
 } else {
   // ---------------- interação ----------------
   let tour = true, tourK = 0, tourT0 = 0, anim = null;
+  // ?cine: só o passeio de câmera, sem HUD (usado pela contagem em /elysium/). ?k=N escolhe a primeira tomada.
+  const CINE = Q.has('cine'); if (CINE) { document.getElementById('hud').style.display = 'none'; tourK = (+Q.get('k') || 0) % PRESETS.length; }
   const ease = (x) => x * x * (3 - 2 * x);
-  const goTo = (k, now) => { anim = { from: { eye: [...view.eye], target: [...view.target], fov: view.fov }, to: PRESETS[k], t0: now, dur: 2.4 }; };
+  const goTo = (k, now) => { anim = { from: { eye: [...view.eye], target: [...view.target], fov: view.fov }, to: PRESETS[k], t0: now, dur: CINE ? 4.5 : 2.4 }; };
   const keys = new Set();
   let drag = null;
   const stopTour = () => { tour = false; anim = null; };
@@ -1307,7 +1309,7 @@ if (CAPTURE) {
   const loop = () => {
     const now = performance.now() / 1000, dt = Math.min(now - last, 0.1); last = now;
     if (tour) {
-      if (!tourT0 || now - tourT0 > 9) { tourT0 = now; goTo(tourK, now); tourK = (tourK + 1) % PRESETS.length; }
+      if (!tourT0 || now - tourT0 > (CINE ? 8 : 9)) { tourT0 = now; goTo(tourK, now); tourK = (tourK + 1) % PRESETS.length; }
       else if (!anim) { const o = sub(view.eye, view.target), a = dt * 0.03, c = Math.cos(a), s = Math.sin(a); view.eye = add(view.target, [o[0] * c - o[2] * s, o[1], o[0] * s + o[2] * c]); }
     }
     if (anim) {
@@ -1328,6 +1330,7 @@ if (CAPTURE) {
     const onTop = Math.hypot(view.eye[0], view.eye[2] / 1.22) < 55, gmin = onTop ? gy(view.eye[0], view.eye[2]) + 1.2 : cloudH(view.eye[0], view.eye[2]) + 4;
     if (view.eye[1] < gmin) view.eye[1] = gmin; if (view.eye[1] > 500) view.eye[1] = 500;
     render(now, (frameN++ & 1) === 0);
+    if (CINE && frameN === 3) parent.postMessage('mapa-pronto', location.origin); // shaders prontos: a contagem pode mostrar
     fN++; fT += dt; if (fT > 0.5) { fpsEl.textContent = `${Math.round(fN / fT)} fps`; fN = 0; fT = 0; }
     requestAnimationFrame(loop);
   };
