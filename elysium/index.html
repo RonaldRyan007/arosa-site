@@ -60,7 +60,6 @@
 <main>
   <img class="logo" src="/img/elysium.webp" alt="Elysium">
   <div class="relogio" id="relogio" role="timer" aria-live="off">
-    <div class="bloco" id="b-d" hidden><span class="num" id="d">0</span><span class="rot">dias</span></div>
     <div class="bloco"><span class="num" id="h">00</span><span class="rot">horas</span></div>
     <div class="bloco"><span class="num" id="m">00</span><span class="rot">minutos</span></div>
     <div class="bloco"><span class="num" id="s">00</span><span class="rot">segundos</span></div>
@@ -72,7 +71,7 @@
 <script>
 // Horário da sessão (Brasília). Para outra data: ?para=2026-12-04T22:30
 const Q = new URLSearchParams(location.search);
-const ALVO = new Date((Q.get('para') || '2026-11-27T22:30') + ':00-03:00');
+const ALVO = new Date((Q.get('para') || '2026-12-04T22:30') + ':00-03:00');
 
 // ── contagem ──
 const $ = (id) => document.getElementById(id), dois = (n) => String(n).padStart(2, '0');
@@ -80,10 +79,9 @@ const mostra = (id, v) => { const el = $(id); if (el.textContent !== v) { el.tex
 const tique = () => {
   const falta = Math.max(0, Math.floor((ALVO - Date.now()) / 1000));
   if (!falta) { $('relogio').hidden = true; $('comecou').hidden = false; return; }
-  const d = Math.floor(falta / 86400);
-  $('b-d').hidden = !d; mostra('d', String(d));
-  mostra('h', dois(Math.floor(falta / 3600) % 24)); mostra('m', dois(Math.floor(falta / 60) % 60)); mostra('s', dois(falta % 60));
-  document.title = `${d ? d + 'd ' : ''}${dois(Math.floor(falta / 3600) % 24)}:${dois(Math.floor(falta / 60) % 60)}:${dois(falta % 60)} — Elysium`;
+  const h = dois(Math.floor(falta / 3600)), m = dois(Math.floor(falta / 60) % 60), sg = dois(falta % 60); // tudo em horas, sem dias
+  mostra('h', h); mostra('m', m); mostra('s', sg);
+  document.title = `${h}:${m}:${sg} — Elysium`;
   setTimeout(tique, 1000 - (Date.now() % 1000) + 5);
 };
 tique();
