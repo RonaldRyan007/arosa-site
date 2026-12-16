@@ -237,6 +237,7 @@ function bookcase(o, rot, Wd, H, D, nS, m = 0, blank = false, miss = 0.08) { // 
   const bx = (x, y, z, hx, hy, hz, col, mt) => rbox(P(x, y, z), hx, hy, hz, rot, col, mt);
   bx(-Wd / 2 + 0.15, H / 2, 0, 0.15, H / 2, D / 2, wc, wm); bx(Wd / 2 - 0.15, H / 2, 0, 0.15, H / 2, D / 2, wc, wm);
   bx(0, H / 2, -D / 2 + 0.06, Wd / 2 - 0.3, H / 2, 0.06, wc, wm);
+  for (const fy of [0.22, 0.5, 0.78]) bx(0, H * fy, -D / 2 - 0.02, Wd / 2 - 0.25, 0.09, 0.05, scl(wc, 0.68), wm); // ripas nas costas
   bx(0, H - 0.15, 0.05, Wd / 2 + 0.14, 0.15, D / 2 + 0.1, wc, wm);
   const sp = (H - 0.5) / nS;
   for (let s = 0; s < nS; s++) {
@@ -262,6 +263,7 @@ function chain(Pf, L, lr = 0.42, wmax = 0, col = IRON) { // elos alternados; wma
 }
 function stoneAt(p, k) { // pedra hexagonal de uma Vertente
   spike(p, add(p, [0, 1.15, 0]), 0.62, 6, VERT[k], EMIT); spike(p, add(p, [0, -0.85, 0]), 0.62, 6, scl(VERT[k], 0.8), EMIT); // cristal hexagonal
+  ring(p, UP, 1.3, 0.05, VERT[k], EMIT, 24, 4); ring(p, norm([0.5, 1, 0.3]), 1.6, 0.04, scl(VERT[k], 0.8), EMIT, 24, 4); // anéis de eco
   glow(p, 5, VERT[k], 0.6);
 }
 
@@ -413,6 +415,14 @@ rbox([-3.3, 20.1, DZ + 0.6], 3.9, 0.7, 0.9, rotXZ(0, 0.36), OLDC, OLD); // front
 rbox([2.4, 19.6, DZ + 0.6], 2.6, 0.7, 0.9, rotXZ(0, -0.36), OLDC, OLD); // metade direita partida
 rbox([6.6, 23.5, DZ + 1.4], 1.3, 0.6, 0.8, rotXZ(0.3, -0.9), OLDC, OLD + ph()); // e o pedaço que falta, flutuando
 for (const sx of [-1, 1]) boxA([sx * 2.05, 10.5, DZ + 0.3], 2.0, 5.5, 0.35, [0.72, 0.67, 0.58], OLD); // folhas da porta
+{
+  const DK = [0.2, 0.17, 0.2];
+  for (const [x, y] of [[-14.9, 17.2], [-12.4, 8.1], [-9.3, 14.6], [-14.9, 11.3], [9.6, 16.7], [13.1, 9.4], [15.0, 14.1], [11.2, 6.3], [-10.8, 6.9], [14.4, 17.9]]) rbox([x, y, 2.5], 0.85, 0.32, 0.08, ID, DK, PLAIN); // tijolos que caíram
+  for (const sx of [-1, 1]) for (let c = 0; c < 2; c++) { let p = [sx * rnd(8.5, 15.5), 18.8, 2.56]; const pts = [p]; for (let k = 0; k < 5; k++) { p = add(p, [rnd(-1.1, 1.1), -rnd(1.2, 2.3), 0]); pts.push(p); } tube(pts, pts.map(() => 0.07), 3, DK, PLAIN, false); } // rachaduras
+  for (let j = 0; j < 18; j++) { const x = rnd(-16.4, 16.4); if (Math.abs(x) < 7.2) continue; blob([x, 5.1, 2.5], [rnd(0.8, 1.8), rnd(0.4, 0.9), 0.35], ICO1, [0.33, 0.5, 0.33], PLAIN, 0.2, j); } // musgo na base
+  tube([[-1.2, 9.0, DZ + 0.68], [-1.9, 7.8, DZ + 0.68], [-1.4, 6.6, DZ + 0.68], [-2.2, 5.4, DZ + 0.68]], [0.06, 0.06, 0.06, 0.06], 3, DK, PLAIN, false);
+  rockM([3.95, 15.9, DZ + 0.62], [0.55, 0.5, 0.4], DK, OLD);
+}
 const EC = [0, 11.2, DZ + 0.66], RELC = [0.8, 0.75, 0.66], GROOVE = [0.2, 0.17, 0.2], GILT = [0.58, 0.48, 0.32];
 const arcE = (r, t, a0, a1, col, z) => { const pts = []; for (let k = 0; k <= 16; k++) { const a = mix(a0, a1, k / 16); pts.push(add(EC, [Math.cos(a) * r, Math.sin(a) * r, z])); } tube(pts, pts.map(() => t), 4, col, OLD, true); };
 for (const [a0, a1] of [[0.25, 1.85], [2.3, 3.95], [4.45, 5.9]]) { arcE(2.75, 0.26, a0 - 0.06, a1 + 0.06, GROOVE, -0.06); arcE(2.75, 0.15, a0, a1, RELC, 0.05); } // círculo partido em três
@@ -457,7 +467,10 @@ for (let j = 0; j < 9; j++) rockM([rnd(-9, 9), 5.2, rnd(DZ + 1, DZ + 6)], [rnd(0
     blob(sh, [1.8 * S, 1.6 * S, 1.8 * S], ICO2, oc, OLD);
     tube([sh, el], [1.2 * S, 1.0 * S], 6, oc, OLD); blob(el, [1.0 * S, 1.0 * S, 1.0 * S], ICO1, oc, OLD);
     tube([el, hd], [0.95 * S, 0.8 * S], 6, oc, OLD); blob(hd, [0.95 * S, 0.75 * S, 1.25 * S], ICO1, oc, OLD);
+    rockM(add(lerp(sh, el, sx < 0 ? 0.45 : 0.6), [sx * 1.05 * S, 0, 0]), [0.45 * S, 0.35 * S, 0.4 * S], FR, OLD); // lasca que falta
   }
+  { const A = [1.8, 5.2, -1.5], B = [2.2, 6.2, 3.4], pts = []; for (let k = 0; k < 6; k++) { const t = 0.15 + k * 0.13, c = lerp(A, B, t), r = mix(1.65, 1.38, t) * 0.93; pts.push(Sp(c[0] + (k % 2 ? 0.18 : -0.18), c[1] + r, c[2])); } tube(pts, pts.map(() => 0.06 * S), 3, [0.24, 0.2, 0.24], PLAIN, false); }
+  rockM(Sp(3.5, 6.0, 3.4), [0.5 * S, 0.4 * S, 0.5 * S], FR, OLD); // lasca no joelho
   const am = Sp(0, 10.2, 4.9);
   blob(am, [1.9 * S, 1.9 * S, 1.9 * S], ICO2, [0.86, 0.82, 0.76], OLD);
   for (const n of [[0, 1, 0.2], [1, 0.3, 0.4], [-0.6, 0.4, 1]]) ring(am, n, 1.9 * S + 0.03, 0.1, [1, 0.9, 0.62], EMIT, 32, 4);
@@ -568,7 +581,9 @@ function alaCalor(W) { // observatório partido: a tempestade engaiolada e o tel
     box([W.x + Math.cos(a) * r, W.h + hh, W.z + Math.sin(a) * r], scl([-Math.sin(a), 0, Math.cos(a)], 1.85), [0, hh, 0], scl([Math.cos(a), 0, Math.sin(a)], 0.7), STONEA, STONE);
   }
   for (let j = 0; j < 11; j++) {
-    const a = (j / 11) * TAU + 0.2, br = j % 3 === 1 ? rnd(0.4, 0.7) : 1, arc = (u0, u1, off) => { const pts = []; for (let s = 0; s <= 10; s++) { const u = mix(u0, u1, s / 10); pts.push(add([W.x + Math.cos(a) * 13.5 * Math.cos(u), W.h + 2.4 + 14 * Math.sin(u), W.z + Math.sin(a) * 13.5 * Math.cos(u)], off)); } tube(pts, pts.map(() => 0.32), 6, BRASS, METAL); };
+    const a = (j / 11) * TAU + 0.2, br = j % 3 === 1 ? rnd(0.4, 0.7) : 1, ce = PRESETS[5].eye;
+    if (angD(a, Math.atan2(ce[2] - W.z, ce[0] - W.x)) < 0.4) continue;
+    const arc = (u0, u1, off) => { const pts = []; for (let s = 0; s <= 10; s++) { const u = mix(u0, u1, s / 10); pts.push(add([W.x + Math.cos(a) * 13.5 * Math.cos(u), W.h + 2.4 + 14 * Math.sin(u), W.z + Math.sin(a) * 13.5 * Math.cos(u)], off)); } tube(pts, pts.map(() => 0.32), 6, BRASS, METAL); };
     arc(0, (Math.PI / 2) * br, [0, 0, 0]);
     if (br < 1) arc((Math.PI / 2) * (br + 0.12), Math.PI / 2 - 0.1, [Math.cos(a) * 3, 4, Math.sin(a) * 3]);
   }
@@ -577,21 +592,21 @@ function alaCalor(W) { // observatório partido: a tempestade engaiolada e o tel
   for (let j = 0; j < 16; j++) { const a = (j / 16) * TAU; fcyl(F, [Math.cos(a) * 4.6, 1, Math.sin(a) * 4.6], [Math.cos(a) * 4.6, 11, Math.sin(a) * 4.6], 0.16, 5, IRON, METAL); }
   for (const [y, r] of [[1.3, 0.25], [6, 0.18], [11, 0.3]]) ring(F.P(0, y, 0), UP, 4.6, r, IRON, METAL, 24, 5);
   lathe(F.P(0, 11, 0), [[4.7, 0, 0, 0, IRON], [3.8, 1.6, 0, 0, IRON], [1.5, 2.8, 0, 0, IRON], [0.01, 3.1, 0, 0, IRON]], 20, 0, ID, METAL);
-  for (let j = 0; j < 6; j++) blob(F.P(rnd(-1.7, 1.7), 6.5 + rnd(-1.2, 1.2), rnd(-1.7, 1.7)), [rnd(1.5, 2.4), rnd(1.1, 1.7), rnd(1.5, 2.4)], ICO2, [0.42, 0.4, 0.62], CLOUD, 0.15, j);
-  for (let j = 0; j < 6; j++) { const a = rnd(0, TAU), pts = [F.P(0, 6.5, 0)]; for (let s = 1; s <= 4; s++) pts.push(F.P(Math.cos(a) * 4.5 * (s / 4) + rnd(-0.5, 0.5), 6.5 + rnd(-1.6, 1.6), Math.sin(a) * 4.5 * (s / 4) + rnd(-0.5, 0.5))); tube(pts, pts.map(() => 0.11), 4, [1, 0.8, 0.52], EMIT, true); }
+  for (let j = 0; j < 11; j++) blob(F.P(rnd(-1.8, 1.8), 6.3 + rnd(-2.2, 2.2), rnd(-1.8, 1.8)), [rnd(1.6, 2.4), rnd(1.2, 1.8), rnd(1.6, 2.4)], ICO2, j % 3 ? [0.27, 0.23, 0.4] : [0.36, 0.32, 0.52], CLOUD, 0.15, j);
+  for (let j = 0; j < 8; j++) { const a = (j / 8) * TAU + rnd(-0.3, 0.3), pts = [F.P(0, 6.3, 0)]; for (let s = 1; s <= 4; s++) pts.push(F.P(Math.cos(a) * 4.5 * (s / 4) + (s % 2 ? 0.7 : -0.7) * Math.sin(a), 6.3 + (s % 2 ? 1 : -1) * rnd(0.8, 1.8), Math.sin(a) * 4.5 * (s / 4) - (s % 2 ? 0.7 : -0.7) * Math.cos(a))); tube(pts, pts.map(() => 0.22), 4, [1, 0.86, 0.42], EMIT, true); }
   stoneAt(F.P(0, 9.4, 0), 2);
-  glow(F.P(0, 6.5, 0), 14, [1, 0.55, 0.3], 0.45); glow(F.P(0, 6.5, 0), 7, [0.6, 0.7, 1], 0.3);
+  glow(F.P(0, 6.5, 0), 16, [1, 0.6, 0.3], 0.6); glow(F.P(0, 6.5, 0), 7, [0.6, 0.7, 1], 0.3);
   const t0 = F.P(-8, 5.5, -6), dir = norm(sub(STORM, t0)), t1 = add(t0, scl(dir, 13)), tb = add(t0, scl(dir, -4));
   tube([tb, t0, t1], [0.9, 1.05, 1.35], 12, BRASS, METAL);
   for (const f of [0.15, 0.55, 0.9]) ring(lerp(tb, t1, f), dir, 1.25 + f * 0.25, 0.14, BRONZE, METAL, 18, 5);
   for (let j = 0; j < 3; j++) { const a = (j * TAU) / 3; cyl(t0, F.P(-8 + Math.cos(a) * 3, 0, -6 + Math.sin(a) * 3), 0.2, 5, BRONZE, METAL); }
 }
 function alaCoesao(W) { // a estátua explodida, parada no instante da ruptura; a pedra é o coração dela
-  const F = W.F, K = 1.45, ex = 1.22, yr = rotXZ(0, 0, W.yaw), c0 = F.P(0, 13.4 * K, 0);
+  const F = W.F, K = 1.45, ex = 1.8, yr = rotXZ(0, 0, W.yaw), c0 = F.P(0, 13.4 * K, 0);
   fbox(F, 0, 1, 0, 3.4 * K, 1, 3.4 * K, OLDC, OLD);
   lathe(F.P(0, 2, 0), [[3 * K, 0, 0.05, 0.1, OLDC], [2.7 * K, 2 * K, 0.08, 0.4, OLDC], [2.2 * K, 3.4 * K, 0.12, 0.8, OLDC], [0.01, 3.2 * K, 0, 0, OLDC]], 18, 4.4, ID, OLD); // pés e barra do manto, ainda presos
   const X = (x, y, z) => add(c0, scl(sub(F.P(x * K, y * K, z * K), c0), ex));
-  const piece = (x, y, z, s, col = OLDC) => { const m = ph(), r = comp(yr, rotXZ(rnd(-0.25, 0.25), rnd(-0.25, 0.25))); blob(X(x, y, z), scl(s, K), ICO2, col, OLD + m, 0.06, x + y, r); return [m, r]; };
+  const piece = (x, y, z, s, col = OLDC) => { const m = ph(), r = comp(yr, rotXZ(rnd(-0.45, 0.45), rnd(-0.45, 0.45))); blob(X(x, y, z), scl(s, K), ICO2, col, OLD + m, 0.06, x + y, r); return [m, r]; };
   const seg = (a, b, r0, r1) => tube([X(...a), X(...b)], [r0 * K, r1 * K], 9, OLDC, OLD + ph(), true);
   const [hm, hr] = piece(0, 19.0, 0, [1.3, 1.6, 1.4]); // cabeça
   rbox(add(X(0, 19.0, 0), hr([0, -0.1, 1.35 * K])), 0.2 * K, 0.45 * K, 0.3 * K, hr, OLDC, OLD + hm);
@@ -602,7 +617,7 @@ function alaCoesao(W) { // a estátua explodida, parada no instante da ruptura; 
   for (const sx of [-1, 1]) piece(sx * 2.9, 15.9, 0, [1.05, 0.9, 1]);
   seg([-3.2, 15.2, 0], [-3.5, 12.5, 0.4], 0.75, 0.62); seg([-3.5, 12.0, 0.6], [-3.0, 9.9, 1.6], 0.6, 0.5); piece(-2.9, 9.3, 2.0, [0.7, 0.5, 0.9]); // braço que pende
   seg([3.4, 15.6, 0.3], [4.8, 15.0, 2.4], 0.75, 0.62); seg([5.2, 15.0, 3.0], [6.2, 15.6, 5.2], 0.6, 0.5); piece(6.5, 15.8, 6.1, [0.65, 0.5, 0.95]); // braço estendido para a frente
-  for (let j = 0; j < 10; j++) { const d = norm([rnd(-1, 1), rnd(-0.8, 0.8), rnd(-1, 1)]); rockM(add(c0, scl(d, rnd(4, 12))), [rnd(0.25, 0.5), rnd(0.2, 0.4), rnd(0.25, 0.45)], OLDC, OLD + ph()); }
+  for (let j = 0; j < 22; j++) { const d = norm([rnd(-1, 1), rnd(-0.8, 0.8), rnd(-1, 1)]); rockM(add(c0, scl(d, rnd(5, 17))), [rnd(0.25, 0.5), rnd(0.2, 0.4), rnd(0.25, 0.45)], OLDC, OLD + ph()); }
   stoneAt(c0, 3);
   for (let j = 0; j < 3; j++) {
     const a = (j * TAU) / 3 + 0.5, A = F.P(Math.cos(a) * (W.R - 5), 2.6, Math.sin(a) * (W.R - 5)), B = add(c0, [Math.cos(a) * 7, rnd(-4, -1), Math.sin(a) * 7]);
@@ -629,14 +644,16 @@ function alaLuz(W) { // seis lampiões, um só aceso; dois espelhos levam o feix
     else box(c, scl(F.X, 0.74), scl(F.U, 0.95), scl(F.Z, 0.74), [0.46, 0.56, 0.7], METAL);
     lamps.push(c);
   }
-  const mp = [[-7, 3], [3, -10]].map(([x, z]) => F.P(x, 5.6, z)), path = [lamps[lit], ...mp, F.P(0, 5, gz)];
+  const mp = [[-7, 3], [3, -10]].map(([x, z]) => F.P(x, 7.4, z)), path = [lamps[lit], ...mp, F.P(0, 5, gz)];
   mp.forEach((m, i) => {
     const n = norm(add(norm(sub(path[i], m)), norm(sub(path[i + 2], m)))), rot = rotXZ(0, 0, Math.atan2(-n[0], n[2])), P2 = (px, py, pz) => add(m, rot([px, py, pz]));
-    rbox(P2(0, -5.2, 0), 2.6, 0.4, 1.2, rot, OLDC, OLD);
-    rbox(P2(0, 0, -0.1), 2.7, 4.9, 0.35, rot, [0.22, 0.18, 0.2], METAL); // moldura escura e grossa
-    rbox(P2(0, 0, 0.2), 2.2, 4.4, 0.06, rot, [0.6, 0.82, 0.95], EMIT); // face do espelho
-    const g = comp(rot, rotXZ(0, 0.6));
-    rbox(P2(-0.5, 0.6, 0.28), 0.28, 3.4, 0.02, g, [1, 1, 1], EMIT); rbox(P2(0.5, -0.4, 0.28), 0.12, 2.6, 0.02, g, [1, 1, 1], EMIT);
+    rbox(P2(0, -7.0, 0), 3.3, 0.4, 1.4, rot, OLDC, OLD);
+    rbox(P2(0, 0, 0), 3.5, 6.7, 0.38, rot, BRASS, METAL); // moldura dourada
+    for (const sz of [-1, 1]) {
+      rbox(P2(0, 0, sz * 0.4), 3.0, 6.1, 0.05, rot, [0.72, 0.9, 1], EMIT); // face do espelho
+      const g = comp(rot, rotXZ(0, 0.6));
+      rbox(P2(-0.7, 0.8, sz * 0.47), 0.4, 4.6, 0.02, g, [1, 1, 1], EMIT); rbox(P2(0.7, -0.5, sz * 0.47), 0.17, 3.5, 0.02, g, [1, 1, 1], EMIT);
+    }
   });
   for (let i = 0; i < 3; i++) cyl(path[i], path[i + 1], 0.32, 6, [1, 0.9, 0.55], EMIT);
   rimShelves(W, [Math.PI * 1.2, Math.PI * 1.8]);
@@ -697,14 +714,23 @@ for (let j = 0, tries = 0; j < 100 && tries < 4000; tries++) {
 
 // ---------------- ao longe: pedaços da cidade dos Nímbrios ----------------
 for (let j = 0; j < 12; j++) {
-  const a = (j / 12) * TAU + rnd(-0.2, 0.2), r = rnd(520, 820), Rr = rnd(18, 45), x = Math.sin(a) * r, z = Math.cos(a) * r, y = rnd(-150, 190);
-  if (Math.abs(Math.atan2(x - STORM[0], z - STORM[2])) < 0 || Math.hypot(x - STORM[0], z - STORM[2]) < 260) continue;
-  const H = island(x, y, z, Rr, Rr * 1.8, 70 + j, pick(ROCKS)), nT = 1 + ((R() * 3) | 0), tc = [0.66, 0.64, 0.74];
-  for (let k = 0; k < nT; k++) {
-    const hh = rnd(30, 90), tr = rnd(4, 9), c = [x + rnd(-0.4, 0.4) * Rr, y, z + rnd(-0.4, 0.4) * Rr], br = R() < 0.5;
-    lathe(c, [[tr * 1.4, 0, 0.05, 0, tc], [tr, hh * 0.1, 0.04, 0, tc], [tr * 0.9, hh * (br ? 0.6 : 0.8), 0.06, br ? 2 : 0, tc], [tr * 1.15, hh * (br ? 0.62 : 0.84), 0.04, 0, tc], [br ? tr * 0.8 : 0.01, hh * (br ? 0.66 : 1), 0.1, br ? 2.5 : 0, tc], ...(br ? [[0.01, hh * 0.67, 0, 0, tc]] : [])], 10, j + k, rotXZ(rnd(-0.12, 0.12), rnd(-0.12, 0.12)), OLD);
+  const a = (j / 12) * TAU + rnd(-0.2, 0.2), r = rnd(520, 820), Rr = rnd(24, 45), x = Math.sin(a) * r, z = Math.cos(a) * r, y = rnd(-150, 190);
+  if (Math.hypot(x - STORM[0], z - STORM[2]) < 260) continue;
+  island(x, y, z, Rr, Rr * 0.75, 70 + j, pick(ROCKS));
+  const tc = [0.66, 0.64, 0.74], tilt = rotXZ(rnd(-0.15, 0.15), rnd(-0.15, 0.15), R() * TAU), Q = (px, py, pz) => add([x, y, z], tilt([px * Rr, py, pz * Rr])), cr = Rr * 0.07;
+  if (j % 3 === 0) { // colunata de alturas diferentes, com arquitrave onde ainda há duas de pé
+    const n = 5 + ((R() * 3) | 0), hs = [], us = [];
+    for (let k = 0; k < n; k++) { const u = (k / (n - 1) - 0.5) * 1.2, h = k % 3 === 2 ? rnd(8, 18) : rnd(30, 48); hs.push(h); us.push(u); cyl(Q(u, 0, -0.1), Q(u, h, -0.1), cr, 8, tc, OLD); }
+    for (let k = 0; k < n - 1; k++) if (hs[k] > 29 && hs[k + 1] > 29) { const yl = Math.min(hs[k], hs[k + 1]); rbox(Q((us[k] + us[k + 1]) / 2, yl + 1.6, -0.1), (0.6 / (n - 1)) * Rr + cr, 1.6, cr * 1.1, tilt, tc, OLD); }
+  } else if (j % 3 === 1) { // arco partido
+    for (const u of [-0.35, 0.35]) rbox(Q(u, 18, 0), cr * 1.3, 18, cr * 1.3, tilt, tc, OLD);
+    const pts = []; for (let k = 0; k <= 12; k++) { const th = Math.PI * (1 - (k / 12) * 0.72); pts.push(Q(0.35 * Math.cos(th), 36 + 0.35 * Rr * Math.sin(th), 0)); } tube(pts, pts.map(() => cr * 1.2), 6, tc, OLD);
+    rockM(Q(0.45, 3, 0.25), [cr * 1.6, cr * 1.1, cr * 1.4], tc, OLD);
+  } else { // torre partida, com tambores caídos
+    const hh = rnd(40, 70), tr = rnd(5, 9), c = Q(rnd(-0.2, 0.2), 0, rnd(-0.2, 0.2));
+    lathe(c, [[tr * 1.4, 0, 0.05, 0, tc], [tr, hh * 0.1, 0.04, 0, tc], [tr * 0.9, hh * 0.6, 0.06, 2, tc], [tr * 1.15, hh * 0.62, 0.04, 0, tc], [tr * 0.8, hh * 0.66, 0.1, 2.5, tc], [0.01, hh * 0.67, 0, 0, tc]], 10, j, tilt, OLD);
+    for (let k = 0; k < 2; k++) { const p0 = Q(0.35 + k * 0.12, tr * 0.9, -0.2 + k * 0.3); cyl(p0, add(p0, tilt([tr * 1.6, 0, tr * 0.5])), tr * 0.85, 10, tc, OLD); }
   }
-  void H;
 }
 for (let j = 0; j < 60; j++) { const a = R() * TAU, r = rnd(380, 700), s = rnd(3, 12); rockM([Math.sin(a) * r, rnd(-220, 240), Math.cos(a) * r], [s * 1.3, s * 0.8, s], pick(ROCKS), ROCK); }
 
