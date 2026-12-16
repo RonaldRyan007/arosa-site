@@ -87,7 +87,7 @@ const tique = () => {
 tique();
 
 // ── cenários: cada mapa 3D passeia ~32 s (4 tomadas de câmera), depois troca com fade ──
-const MAPAS = [['taverna', 'A Tartaruga Celestial'], ['floresta', 'Floresta Áurea'], ['lua', 'A Meia-Lua dos Rhems'], ['impasse', 'O Impasse']];
+const MAPAS = [['taverna', 'A Tartaruga Celestial'], ['floresta', 'Floresta Áurea'], ['lua', 'A Meia-Lua dos Rhems'], ['impasse', 'O Impasse'], ['biblioteca', 'A Biblioteca Partida']];
 const TEMPO = Math.max(12, +Q.get('ciclo') || 32) * 1000, ANTES = 6000; // o próximo começa a carregar 6 s antes (o WebGPU compila os shaders)
 const caixa = $('cenas'), local = $('local');
 const gpu = !!navigator.gpu;

@@ -1,0 +1,1222 @@
+// A Biblioteca Partida — a biblioteca dos Nímbrios, quebrada e à deriva no vazio: a dungeon das seis pedras.
+// Cel shading em WebGPU puro (sem engines, sem bibliotecas).
+const Q = new URLSearchParams(location.search);
+const CAPTURE = Q.get('capture'); // 'shots' | 'orbit' | 'bench'
+const canvas = document.getElementById('c');
+const post = (name, body) => fetch('/save?dir=biblioteca&name=' + name, { method: 'POST', body });
+const fail = (m) => { const e = document.getElementById('err'); e.style.display = 'grid'; e.textContent = m; if (CAPTURE) post('error.txt', m); throw new Error(m); };
+addEventListener('error', (e) => CAPTURE && post('error.txt', String(e.message)));
+
+// vértice: pos3 nrm3 col3 mat1. mat = id + fração (animação: >0.5 voo serpenteante, folhas balançam, nadadeiras remam, nuvens respiram)
+const PLAIN = 0, LEAF = 1, EMIT = 2, GROUND = 3, ROCK = 4, STONE = 5, METAL = 6, WOOD = 7, CLOUD = 8, SHELL = 9, SKIN = 10, ROOF = 11;
+const V = [], I = [], GLOW = [], SMOKE = [];
+// ---------------- math ----------------
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scl = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const norm = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const mix = (a, b, t) => a + (b - a) * t;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const sstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+const TAU = Math.PI * 2;
+function rng(s) { return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const R = rng(77031);
+const pick = (a) => a[(R() * a.length) | 0];
+function ih(x, y, z) { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1440662683)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function noise3(x, y, z) {
+  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
+  let u = x - X, v = y - Y, w = z - Z; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+  const L = (a, b, t) => a + (b - a) * t;
+  return L(L(L(ih(X, Y, Z), ih(X + 1, Y, Z), u), L(ih(X, Y + 1, Z), ih(X + 1, Y + 1, Z), u), v),
+           L(L(ih(X, Y, Z + 1), ih(X + 1, Y, Z + 1), u), L(ih(X, Y + 1, Z + 1), ih(X + 1, Y + 1, Z + 1), u), v), w);
+}
+const fbm = (x, z, o = 4) => { let s = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { s += a * noise3(x * f, 0.37 * i, z * f); a *= 0.5; f *= 2.03; } return s; };
+function perspective(fovy, asp, n, f) { const t = 1 / Math.tan(fovy / 2), nf = 1 / (n - f); return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, f * nf, -1, 0, 0, f * n * nf, 0]); }
+function ortho(l, r, b, t, n, f) { return new Float32Array([2 / (r - l), 0, 0, 0, 0, 2 / (t - b), 0, 0, 0, 0, 1 / (n - f), 0, (l + r) / (l - r), (t + b) / (b - t), n / (n - f), 1]); }
+function lookAt(e, c, up) {
+  const z = norm(sub(e, c)), x = norm(cross(up, z)), y = cross(z, x);
+  return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]);
+}
+function mul4(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+function inv4(a) {
+  const [a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32, a33] = a;
+  const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10, b03 = a01 * a12 - a02 * a11;
+  const b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12, b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30;
+  const b08 = a20 * a33 - a23 * a30, b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+  const d = 1 / (b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06);
+  return new Float32Array([
+    (a11 * b11 - a12 * b10 + a13 * b09) * d, (a02 * b10 - a01 * b11 - a03 * b09) * d, (a31 * b05 - a32 * b04 + a33 * b03) * d, (a22 * b04 - a21 * b05 - a23 * b03) * d,
+    (a12 * b08 - a10 * b11 - a13 * b07) * d, (a00 * b11 - a02 * b08 + a03 * b07) * d, (a32 * b02 - a30 * b05 - a33 * b01) * d, (a20 * b05 - a22 * b02 + a23 * b01) * d,
+    (a10 * b10 - a11 * b08 + a13 * b06) * d, (a01 * b08 - a00 * b10 - a03 * b06) * d, (a30 * b04 - a31 * b02 + a33 * b00) * d, (a21 * b02 - a20 * b04 - a23 * b00) * d,
+    (a11 * b07 - a10 * b09 - a12 * b06) * d, (a00 * b09 - a01 * b07 + a02 * b06) * d, (a31 * b01 - a30 * b03 - a32 * b00) * d, (a20 * b03 - a21 * b01 + a22 * b00) * d]);
+}
+const rotXZ = (rx, rz, ry = 0) => { // rotação rígida (tilt em x/z, giro em y)
+  const cx = Math.cos(rx), sx = Math.sin(rx), cz = Math.cos(rz), sz = Math.sin(rz), cy = Math.cos(ry), sy = Math.sin(ry);
+  return (v) => { let [x, y, z] = v; [x, z] = [x * cy - z * sy, x * sy + z * cy]; [y, z] = [y * cx - z * sx, y * sx + z * cx]; [x, y] = [x * cz - y * sz, x * sz + y * cz]; return [x, y, z]; };
+};
+const ID = (v) => v;
+
+// ---------------- geometria ----------------
+// vértice: pos3 nrm3 col3 mat1. mat = id + fração (balanço da folhagem / fase da flutuação).
+const vert = (p, n, c, m) => { V.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], m); return V.length / 10 - 1; };
+const colAt = (col, p, t) => (typeof col === 'function' ? col(p, t) : col);
+const glow = (p, size, c, k = 1) => GLOW.push(p[0], p[1], p[2], size, c[0], c[1], c[2], k);
+
+function tube(pts, rad, sides, col, mat, caps = true) {
+  const n = pts.length, base = V.length / 10, fr = [];
+  let N = null;
+  const mt = (k) => (Array.isArray(mat) ? mat[k] : mat);
+  for (let k = 0; k < n; k++) {
+    const t = norm(sub(pts[Math.min(k + 1, n - 1)], pts[Math.max(k - 1, 0)]));
+    if (!N) { const a = Math.abs(t[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0]; N = norm(cross(a, t)); } else N = norm(sub(N, scl(t, dot(N, t))));
+    const B = cross(t, N);
+    fr.push([t, N, B]);
+    for (let s = 0; s <= sides; s++) {
+      const a = (s / sides) * TAU, d = add(scl(N, Math.cos(a)), scl(B, Math.sin(a))), p = add(pts[k], scl(d, rad[k]));
+      vert(p, d, colAt(col, p, k / (n - 1)), mt(k));
+    }
+  }
+  for (let k = 0; k < n - 1; k++) for (let s = 0; s < sides; s++) { const a = base + k * (sides + 1) + s, b = a + sides + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
+  if (caps) for (const k of [0, n - 1]) {
+    const [t, Nn, B] = fr[k], nn = scl(t, k ? 1 : -1), c0 = V.length / 10, cc = colAt(col, pts[k], k ? 1 : 0);
+    vert(pts[k], nn, cc, mt(k));
+    for (let s = 0; s <= sides; s++) { const a = (s / sides) * TAU; vert(add(pts[k], scl(add(scl(Nn, Math.cos(a)), scl(B, Math.sin(a))), rad[k])), nn, cc, mt(k)); }
+    for (let s = 0; s < sides; s++) I.push(c0, c0 + 1 + s, c0 + 2 + s);
+  }
+  return base;
+}
+const cyl = (a, b, r, sides, col, mat = PLAIN) => tube([a, b], [r, r], sides, col, mat, true);
+const spike = (a, b, r, sides, col, mat = PLAIN) => tube([a, b], [r, 0.03], sides, col, mat, true);
+function box(c, ax, ay, az, col, mat = PLAIN) {
+  const A = [ax, ay, az];
+  for (let i = 0; i < 3; i++) for (const sg of [1, -1]) {
+    const n = scl(A[i], sg), u = A[(i + 1) % 3], w = A[(i + 2) % 3], nn = norm(n), b = V.length / 10;
+    for (const [su, sw] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) vert(add(add(add(c, n), scl(u, su)), scl(w, sw)), nn, col, mat);
+    I.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+}
+const boxA = (c, hx, hy, hz, col, mat) => box(c, [hx, 0, 0], [0, hy, 0], [0, 0, hz], col, mat);
+function icosphere(sub) {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const P = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm);
+  let F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  for (let s = 0; s < sub; s++) {
+    const cache = new Map();
+    const mid = (a, b) => { const k = a < b ? a * 1e5 + b : b * 1e5 + a; if (!cache.has(k)) { cache.set(k, P.length); P.push(norm(lerp(P[a], P[b], 0.5))); } return cache.get(k); };
+    F = F.flatMap(([a, b, c]) => { const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); return [[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]]; });
+  }
+  return { P, F };
+}
+const ICO1 = icosphere(1), ICO2 = icosphere(2);
+function rock(c, s, col) { // rocha facetada (normais por face)
+  const sd = c[0] + c[2];
+  const P = ICO1.P.map((p) => { const d = 0.8 + 0.45 * noise3(p[0] * 2 + sd, p[1] * 2, p[2] * 2); return [c[0] + p[0] * s[0] * d, c[1] + p[1] * s[1] * d, c[2] + p[2] * s[2] * d]; });
+  for (const [a, b, d] of ICO1.F) {
+    const n = norm(cross(sub(P[b], P[a]), sub(P[d], P[a]))), o = norm(sub(P[a], c)), nn = dot(n, o) < 0 ? scl(n, -1) : n;
+    const i = vert(P[a], nn, col, ROCK); vert(P[b], nn, col, ROCK); vert(P[d], nn, col, ROCK); I.push(i, i + 1, i + 2);
+  }
+}
+// normais suaves refeitas a partir das faces; o sentido segue a normal aproximada que já estava no vértice
+function smoothNormals(v0, i0) {
+  const n = V.length / 10 - v0, N0 = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const o = (v0 + i) * 10; N0[i * 3] = V[o + 3]; N0[i * 3 + 1] = V[o + 4]; N0[i * 3 + 2] = V[o + 5]; V[o + 3] = V[o + 4] = V[o + 5] = 0; }
+  for (let k = i0; k < I.length; k += 3) {
+    const a = I[k], b = I[k + 1], c = I[k + 2], P = (j) => [V[j * 10], V[j * 10 + 1], V[j * 10 + 2]], f = cross(sub(P(b), P(a)), sub(P(c), P(a)));
+    for (const j of [a, b, c]) { V[j * 10 + 3] += f[0]; V[j * 10 + 4] += f[1]; V[j * 10 + 5] += f[2]; }
+  }
+  for (let i = 0; i < n; i++) {
+    const o = (v0 + i) * 10, r = [N0[i * 3], N0[i * 3 + 1], N0[i * 3 + 2]], m = [V[o + 3], V[o + 4], V[o + 5]], l = len(m);
+    const fin = l < 1e-9 ? r : scl(m, (dot(m, r) < 0 ? -1 : 1) / l);
+    V[o + 3] = fin[0]; V[o + 4] = fin[1]; V[o + 5] = fin[2];
+  }
+}
+// referencial local: U é o "para cima" de quem mora ali (nas ilhas invertidas, U aponta para baixo)
+function frame(o, U, yaw) {
+  const X = [Math.cos(yaw), 0, Math.sin(yaw)], Z = cross(X, U);
+  const P = (x, y, z) => add(add(add(o, scl(X, x)), scl(U, y)), scl(Z, z));
+  return { o, U, X, Z, P };
+}
+const fbox = (F, x, y, z, hx, hy, hz, col, mat = PLAIN) => box(F.P(x, y, z), scl(F.X, hx), scl(F.U, hy), scl(F.Z, hz), col, mat);
+const fcyl = (F, a, b, r, sides, col, mat = PLAIN) => cyl(F.P(...a), F.P(...b), r, sides, col, mat);
+const fcone = (F, b, r, h, sides, col, mat = PLAIN) => spike(F.P(...b), F.P(b[0], b[1] + h, b[2]), r, sides, col, mat);
+function blob(c, s, ico, col, mat, amp = 0, seed = 0, rot = ID) {
+  const base = V.length / 10;
+  for (const p of ico.P) {
+    const d = 1 + amp * (noise3(p[0] * 1.9 + seed, p[1] * 1.9 + c[1] * 0.1, p[2] * 1.9 - seed) - 0.5) * 2;
+    const wp = add(c, rot([p[0] * s[0] * d, p[1] * s[1] * d, p[2] * s[2] * d]));
+    vert(wp, rot(norm([p[0] / s[0], p[1] / s[1], p[2] / s[2]])), colAt(col, wp), mat);
+  }
+  for (const f of ico.F) I.push(base + f[0], base + f[1], base + f[2]);
+}
+// sólido de revolução. prof: [r, y, amp, jag, cor]; normal aproximada pela tangente do perfil
+function lathe(c, prof, NS, seed, rot, mat) {
+  const v0 = V.length / 10, i0 = I.length, K = prof.length;
+  for (let k = 0; k < K; k++) {
+    const [r, y, amp, jag, col] = prof[k], a0 = prof[Math.max(k - 1, 0)], a1 = prof[Math.min(k + 1, K - 1)];
+    const nr = a1[1] - a0[1], ny = -(a1[0] - a0[0]);
+    for (let s = 0; s < NS; s++) {
+      const a = (s / NS) * TAU, ca = Math.cos(a), sa = Math.sin(a);
+      const n1 = noise3(ca * 1.5 + seed, k * 0.6 + seed * 0.3, sa * 1.5 - seed) - 0.5, n2 = noise3(ca * 4.1 - seed, k * 1.4, sa * 4.1 + seed) - 0.5;
+      const rr = r * (1 + amp * (n1 * 1.7 + n2 * 0.9)), yy = y + jag * n2 * 2;
+      vert(add(c, rot([ca * rr, yy, sa * rr])), rot(norm([ca * nr, ny, sa * nr])), col, mat);
+    }
+  }
+  for (let k = 0; k < K - 1; k++) for (let s = 0; s < NS; s++) {
+    const a = v0 + k * NS + s, b = v0 + k * NS + ((s + 1) % NS);
+    I.push(a, a + NS, b, b, a + NS, b + NS);
+  }
+  smoothNormals(v0, i0);
+}
+const ICO3 = icosphere(3);
+const UP = [0, 1, 0];
+const ring = (c, n, R0, r, col, mat, seg = 24, sides = 6) => { // aro tubular no plano perpendicular a n
+  n = norm(n); const a = norm(cross(Math.abs(n[1]) < 0.9 ? UP : [1, 0, 0], n)), b = cross(n, a), pts = [];
+  for (let k = 0; k <= seg; k++) { const t = (k / seg) * TAU; pts.push(add(c, add(scl(a, Math.cos(t) * R0), scl(b, Math.sin(t) * R0)))); }
+  tube(pts, pts.map(() => r), sides, col, mat, false);
+};
+const onE = (c, s, d) => { // ponto e normal na superfície de um elipsoide (coordenadas locais)
+  d = norm(d); const t = 1 / Math.hypot(d[0] / s[0], d[1] / s[1], d[2] / s[2]), p = add(c, scl(d, t));
+  return { p, n: norm([(p[0] - c[0]) / s[0] ** 2, (p[1] - c[1]) / s[1] ** 2, (p[2] - c[2]) / s[2] ** 2]) };
+};
+const faceYaw = (p, q) => Math.atan2(-(q[0] - p[0]), q[2] - p[2]); // yaw que faz o +Z do frame olhar de p para q
+const at = (F, x, y, z, lx, lz) => { const p = F.P(x, y, z), q = F.P(lx, y, lz); return frame(p, UP, faceYaw(p, q)); };
+// ---------------- paleta ----------------
+const OLD = 9; // pedra antiga lisa (estátua, porta, colunas): manchas, escorridos e musgo nas faces de cima
+const FLOORC = [0.76, 0.7, 0.62];
+const ROCKS = [[0.5, 0.43, 0.56], [0.44, 0.4, 0.52], [0.55, 0.47, 0.52]];
+const STONEA = [0.76, 0.71, 0.63], STONEB = [0.66, 0.63, 0.62], OLDC = [0.8, 0.76, 0.68], OLDD = [0.64, 0.62, 0.62];
+const WOODS = [0.52, 0.32, 0.22], WOODD = [0.38, 0.23, 0.18], BRONZE = [0.82, 0.58, 0.32], IRON = [0.34, 0.33, 0.4], BRASS = [0.92, 0.74, 0.4];
+const PAGEC = [0.98, 0.94, 0.82];
+const BOOKS = [[0.66, 0.22, 0.24], [0.24, 0.36, 0.62], [0.28, 0.5, 0.36], [0.78, 0.56, 0.24], [0.48, 0.28, 0.56], [0.7, 0.36, 0.22], [0.2, 0.44, 0.48], [0.56, 0.18, 0.3], [0.84, 0.74, 0.5]];
+const BOOKF = [[0.5, 0.22, 0.22], [0.82, 0.76, 0.62], [0.26, 0.36, 0.3]]; // livros soltos: poucas cores, para não virar confete
+const BLANK = [[0.93, 0.91, 0.85], [0.86, 0.84, 0.8], [0.96, 0.94, 0.89]];
+const VERT = [[0.46, 0.46, 1.0], [0.34, 0.92, 1.0], [1.0, 0.52, 0.22], [0.46, 1.0, 0.52], [1.0, 0.9, 0.5], [0.84, 0.56, 1.0]]; // Peso, Ímpeto, Calor, Coesão, Luz, Eco
+const ETHER = [0.72, 0.9, 1.0];
+const comp = (...fs) => (v) => fs.reduceRight((a, f) => f(a), v);
+const rbox = (c, hx, hy, hz, rot, col, mat) => box(c, rot([hx, 0, 0]), rot([0, hy, 0]), rot([0, 0, hz]), col, mat);
+const ph = () => 0.02 + R() * 0.46; // fase da flutuação (corpo rígido)
+const rnd = (a, b) => a + R() * (b - a);
+const angD = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+const rrot = () => rotXZ(R() * TAU, R() * TAU, R() * TAU);
+const flat = (yaw) => comp(rotXZ(0, 0, yaw), rotXZ(0, Math.PI / 2));
+function rockM(c, s, col, mat) {
+  const sd = c[0] + c[2];
+  const P = ICO1.P.map((p) => { const d = 0.8 + 0.45 * noise3(p[0] * 2 + sd, p[1] * 2, p[2] * 2); return [c[0] + p[0] * s[0] * d, c[1] + p[1] * s[1] * d, c[2] + p[2] * s[2] * d]; });
+  for (const [a, b, d] of ICO1.F) {
+    const n = norm(cross(sub(P[b], P[a]), sub(P[d], P[a]))), o = norm(sub(P[a], c)), nn = dot(n, o) < 0 ? scl(n, -1) : n;
+    const i = vert(P[a], nn, col, mat); vert(P[b], nn, col, mat); vert(P[d], nn, col, mat); I.push(i, i + 1, i + 2);
+  }
+}
+
+// ---------------- livros, páginas, estantes, correntes ----------------
+function fbook(c, h, rot, col, m) { // fechado: duas capas, lombada e o miolo de páginas recuado
+  const w = h * 0.72, t = h * rnd(0.14, 0.3), mt = PLAIN + m, b = (x, y, z, hx, hy, hz, cc) => rbox(add(c, rot([x, y, z])), hx, hy, hz, rot, cc, mt);
+  b(t / 2 - 0.03, 0, 0, 0.03, h / 2, w / 2, col); b(-t / 2 + 0.03, 0, 0, 0.03, h / 2, w / 2, col);
+  b(0, 0, -w / 2 + 0.03, t / 2, h / 2, 0.03, col);
+  b(0, 0, 0, t / 2 - 0.05, h / 2 - 0.06, w / 2 - 0.08, PAGEC);
+}
+function obook(c, h, rot, col, m, op = 0.9, pc = PAGEC, pmat = PLAIN) { // aberto em V a partir da lombada
+  const w = h * 0.72;
+  for (const sg of [-1, 1]) {
+    const r2 = comp(rot, rotXZ(0, 0, sg * op));
+    rbox(add(c, r2([0, 0, w / 2])), 0.03, h / 2, w / 2, r2, col, PLAIN + m);
+    rbox(add(c, r2([sg * 0.09, 0, w / 2 - 0.03])), 0.06, h / 2 - 0.05, w / 2 - 0.06, r2, pc, pmat + m);
+  }
+}
+const page = (c, s, rot, m) => rbox(c, s * 0.5, 0.012, s * 0.7, rot, PAGEC, PLAIN + m);
+function stack(p, n, yaw) {
+  let y = p[1];
+  for (let j = 0; j < n; j++) { const hh = rnd(0.1, 0.22); rbox([p[0], y + hh, p[2]], rnd(0.5, 0.7), hh, rnd(0.7, 0.95), rotXZ(0, 0, yaw + rnd(-0.35, 0.35)), pick(BOOKS), PLAIN); y += hh * 2; }
+}
+function bookcase(o, rot, Wd, H, D, nS, m = 0, blank = false, miss = 0.08) { // origem: base, frente para +z local
+  const P = (x, y, z) => add(o, rot([x, y, z])), wc = R() < 0.5 ? WOODS : WOODD, wm = WOOD + m, pm = PLAIN + m;
+  const bx = (x, y, z, hx, hy, hz, col, mt) => rbox(P(x, y, z), hx, hy, hz, rot, col, mt);
+  bx(-Wd / 2 + 0.15, H / 2, 0, 0.15, H / 2, D / 2, wc, wm); bx(Wd / 2 - 0.15, H / 2, 0, 0.15, H / 2, D / 2, wc, wm);
+  bx(0, H / 2, -D / 2 + 0.06, Wd / 2 - 0.3, H / 2, 0.06, wc, wm);
+  bx(0, H - 0.15, 0.05, Wd / 2 + 0.14, 0.15, D / 2 + 0.1, wc, wm);
+  const sp = (H - 0.5) / nS;
+  for (let s = 0; s < nS; s++) {
+    const y0 = 0.2 + s * sp;
+    bx(0, y0, 0, Wd / 2 - 0.3, 0.08, D / 2 - 0.02, wc, wm);
+    if (R() < miss * 1.5) continue;
+    let x = -Wd / 2 + 0.32;
+    while (x < Wd / 2 - 0.55) {
+      const bw = rnd(0.16, 0.36), bh = sp * rnd(0.6, 0.9), bd = (D / 2) * rnd(0.72, 0.92), col = blank ? pick(BLANK) : pick(BOOKS);
+      if (R() < miss) { x += bw + 0.1; continue; }
+      if (R() < 0.07 && x < Wd / 2 - 1.2) { const lean = comp(rot, rotXZ(0, -0.45)); rbox(P(x + bh * 0.22 + bw / 2, y0 + 0.08 + bh * 0.45, 0), bw / 2, bh / 2, bd, lean, col, pm); x += bh * 0.45 + bw + 0.05; continue; }
+      bx(x + bw / 2, y0 + 0.08 + bh / 2, 0.02, bw / 2, bh / 2, bd, col, pm);
+      x += bw + 0.015;
+    }
+  }
+}
+function chain(Pf, L, lr = 0.42, wmax = 0, col = IRON) { // elos alternados; wmax: ondulação (anima pela posição, zero nas pontas)
+  const n = Math.max(2, Math.round(L / (lr * 1.5)));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, c = Pf(t), T = norm(sub(Pf(Math.min(1, t + 0.01)), Pf(Math.max(0, t - 0.01)))), S = norm(cross(T, Math.abs(T[1]) > 0.95 ? [1, 0, 0] : UP)), N2 = cross(S, T);
+    ring(c, i % 2 ? S : N2, lr, lr * 0.24, col, METAL + (wmax > 0 ? 0.01 + wmax * Math.sin(Math.PI * t) : 0), 10, 5);
+  }
+}
+function stoneAt(p, k) { // pedra hexagonal de uma Vertente
+  spike(p, add(p, [0, 1.15, 0]), 0.62, 6, VERT[k], EMIT); spike(p, add(p, [0, -0.85, 0]), 0.62, 6, scl(VERT[k], 0.8), EMIT); // cristal hexagonal
+  glow(p, 5, VERT[k], 0.6);
+}
+
+// ---------------- ilhas flutuantes ----------------
+const ISLES = [];
+const PROF = [[1, 0], [1, -1.6], [0.93, 0.14], [0.8, 0.3], [0.62, 0.5], [0.4, 0.7], [0.19, 0.88], [0.02, 1]];
+function island(x, y, z, Rr, dep, seed, rc, clear = 14) {
+  const NS = 48, rr = [];
+  for (let s = 0; s < NS; s++) { const a = (s / NS) * TAU, ca = Math.cos(a), sa = Math.sin(a); rr.push(Rr * (1 + 0.18 * (noise3(ca * 1.2 + seed, seed * 0.7, sa * 1.2) - 0.5) + 0.08 * (noise3(ca * 4 + seed, 3.3, sa * 4 - seed) - 0.5))); }
+  const H = { x, y, z, R: Rr, d: dep, rr, rock: rc, clear }; ISLES.push(H);
+  const c0 = vert([x, y, z], UP, FLOORC, GROUND);
+  for (let s = 0; s < NS; s++) { const a = (s / NS) * TAU; vert([x + Math.cos(a) * rr[s], y, z + Math.sin(a) * rr[s]], UP, FLOORC, GROUND); }
+  for (let s = 0; s < NS; s++) I.push(c0, c0 + 1 + s, c0 + 1 + ((s + 1) % NS));
+  const v0 = V.length / 10, i0 = I.length;
+  PROF.forEach(([f, yy], k) => {
+    for (let s = 0; s < NS; s++) {
+      const a = (s / NS) * TAU, ca = Math.cos(a), sa = Math.sin(a), n1 = noise3(ca * 2.2 + seed, k * 0.7, sa * 2.2) - 0.5;
+      const ff = k < 2 ? f : f * (1 + 0.5 * n1), dy = k === 0 ? 0 : k === 1 ? yy : -dep * yy + n1 * dep * 0.12;
+      vert([x + ca * rr[s] * ff, y + dy, z + sa * rr[s] * ff], norm([ca, -0.35, sa]), rc, ROCK);
+    }
+  });
+  for (let k = 0; k < PROF.length - 1; k++) for (let s = 0; s < NS; s++) { const a = v0 + k * NS + s, b = v0 + k * NS + ((s + 1) % NS); I.push(a, a + NS, b, b, a + NS, b + NS); }
+  smoothNormals(v0, i0);
+  return H;
+}
+const edgeR = (H, a) => { const s = ((((a / TAU) % 1) + 1) % 1) * 48, i = Math.floor(s), f = s - i; return mix(H.rr[i % 48], H.rr[(i + 1) % 48], f); };
+const underY = (H, q) => { for (let k = 2; k < PROF.length - 1; k++) { const [f0, y0] = PROF[k], [f1, y1] = PROF[k + 1]; if (q <= f0 && q >= f1) return H.y - H.d * mix(y0, y1, (f0 - q) / (f0 - f1)); } return H.y - H.d * 0.14; };
+function dress(H, nV = 1, nC = 1) { // borda partida, cipós caindo e cristais de éter sob a ilha
+  const { x, y, z, R: Rr } = H;
+  for (let k = 0; k < Rr / 2; k++) { const a = R() * TAU, r = edgeR(H, a) * rnd(0.92, 1.03), s = rnd(0.7, 2.2); rockM([x + Math.cos(a) * r, y - rnd(0.3, 1.2), z + Math.sin(a) * r], [s * 1.3, s * 0.7, s * 1.1], H.rock, ROCK); }
+  for (let k = 0; k < (Rr / 3) * nV; k++) {
+    const a = R() * TAU, r = edgeR(H, a) * 1.01, p = [x + Math.cos(a) * r, y - 0.6, z + Math.sin(a) * r], l = rnd(4, 12), pts = [];
+    for (let j = 0; j <= 6; j++) pts.push(add(p, [Math.sin(j * 0.9 + a) * 0.5, -(l * j) / 6, Math.cos(j * 0.8) * 0.5]));
+    const vc = pick([[0.3, 0.6, 0.42], [0.42, 0.66, 0.36], [0.26, 0.55, 0.5]]);
+    tube(pts, pts.map((_, j) => 0.36 * (1 - j / 9)), 6, vc, pts.map((_, j) => LEAF + 0.02 + (0.5 * j) / 6), true);
+    for (let j = 1; j <= 6; j++) { const sg = j % 2 ? 1 : -1; blob(add(pts[j], [sg * 0.5, 0, -sg * 0.3]), [0.7, 0.28, 0.45], ICO1, lerp(vc, [0.6, 0.8, 0.4], 0.3), LEAF + 0.02 + (0.5 * j) / 6, 0.2, j + k); }
+  }
+  for (let k = 0; k < (Rr / 8) * nC; k++) {
+    const a = R() * TAU, q = rnd(0.15, 0.6), r = edgeR(H, a) * q, p = [x + Math.cos(a) * r, underY(H, q) + 1.5, z + Math.sin(a) * r], col = R() < 0.7 ? ETHER : lerp(pick(VERT), [1, 1, 1], 0.3);
+    const n = 3 + ((R() * 3) | 0);
+    for (let j = 0; j < n; j++) { const d = norm([rnd(-0.5, 0.5), -1, rnd(-0.5, 0.5)]), L = rnd(2.5, 6.5) * (j ? 0.6 : 1); spike(p, add(p, scl(d, L + 1.5)), rnd(0.35, 0.7) * (j ? 0.7 : 1), 5, col, EMIT); }
+    glow(add(p, [0, -3.5, 0]), 7, col, 0.4);
+  }
+}
+
+// ---------------- o plano: ilha central e seis alas ----------------
+const WR = 175, CR = 50, STORM = [40, 90, -880];
+const CI = island(0, 0, 0, CR, 84, 3.1, ROCKS[0], 62);
+const WINGS = [
+  { nome: 'Peso', a: 30, h: 10, R: 30 },
+  { nome: 'Ímpeto', a: 90, h: -25, R: 27 },
+  { nome: 'Calor', a: 150, h: 30, R: 28 },
+  { nome: 'Coesão', a: 210, h: -10, R: 27 },
+  { nome: 'Luz', a: 270, h: 20, R: 26 },
+  { nome: 'Eco', a: 330, h: -35, R: 28 },
+].map((w, k) => {
+  const a = (w.a * Math.PI) / 180, x = Math.sin(a) * WR, z = Math.cos(a) * WR, top = [x, w.h, z], yaw = faceYaw(top, [0, w.h, 0]);
+  return { ...w, k, ang: a, x, z, top, yaw, F: frame(top, UP, yaw), isl: island(x, w.h, z, w.R, w.R * 1.7, 11 + k * 7.3, ROCKS[k % 3], 34) };
+});
+const ORB = WINGS[1].top; // centro da órbita das pedras do Ímpeto (usado no shader)
+
+// ---------------- pontes de pedra (inteiras, partidas) e de correntes ----------------
+const SEGS = [];
+function bridge(A, B, kind) { // 0 inteira, 1 partida (lajes à deriva: parkour), 2 de correntes
+  const L = len(sub(B, A)), n = Math.max(8, Math.round(L / 3.3)), lift = kind === 2 ? -L * 0.035 : L * 0.05;
+  const P = (t) => add(lerp(A, B, t), [0, lift * 4 * t * (1 - t), 0]);
+  const fr = (t) => { const T = norm(sub(P(Math.min(1, t + 0.01)), P(Math.max(0, t - 0.01)))), S = norm(cross(T, UP)); return [T, S, cross(S, T)]; };
+  SEGS.push([A, P(0.5)], [P(0.5), B]);
+  const g0 = 0.4, g1 = 0.64, hl = L / n / 2 - 0.08;
+  if (kind === 2) {
+    for (const sg of [-1, 1]) chain((t) => add(P(t), scl(fr(t)[1], sg * 2.5)), L, 0.36, 0);
+    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, [T, S, U] = fr(t); if (R() < 0.2) continue; box(add(P(t), scl(U, -0.5)), scl(T, hl * 0.55), scl(U, 0.3), scl(S, 2.45), R() < 0.5 ? STONEA : STONEB, STONE); }
+    return;
+  }
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, p = P(t), [T, S, U] = fr(t);
+    if (kind === 1 && t > g0 && t < g1) {
+      if (i % 3 === 1) continue; // estas já caíram: o abismo aparece por baixo
+      const u = (t - g0) / (g1 - g0), m = ph(), rot = rotXZ(rnd(-0.25, 0.25), rnd(-0.25, 0.25), rnd(-0.35, 0.35));
+      const q = add(add(p, scl(S, (i % 2 ? 1 : -1) * rnd(0.8, 2.2))), [0, 1.5 + Math.sin(u * Math.PI) * 3 + (i % 2) * 1.4, 0]);
+      box(add(q, scl(U, -0.4)), rot(scl(T, hl * 0.85)), rot(scl(U, 0.4)), rot(scl(S, 1.9)), STONEB, STONE + m);
+      if (R() < 0.4) rockM(add(q, [rnd(-1, 1), -1.4, rnd(-1, 1)]), [0.6, 0.4, 0.6], OLDD, OLD + m);
+      continue;
+    }
+    if (kind === 1 && (Math.abs(t - g0) < 0.05 || Math.abs(t - g1) < 0.05)) for (let j = 0; j < 3; j++) rockM(add(p, [rnd(-2.5, 2.5), rnd(-1.4, 0), rnd(-2.5, 2.5)]), [rnd(0.6, 1.1), rnd(0.4, 0.8), rnd(0.6, 1.1)], STONEB, OLD);
+    const jit = rotXZ(rnd(-0.03, 0.03), rnd(-0.03, 0.03));
+    box(add(p, scl(U, -0.45 + rnd(-0.05, 0.05))), jit(scl(T, hl)), jit(scl(U, 0.45)), jit(scl(S, 2.6 - R() * 0.2)), R() < 0.5 ? STONEA : STONEB, STONE);
+    box(add(p, scl(U, -1.35)), scl(T, hl * 0.9), scl(U, 0.5), scl(S, 1.6), STONEB, STONE);
+    if (i % 2 === 0) for (const sg of [-1, 1]) if (R() < 0.8) box(add(add(p, scl(S, sg * 2.3)), scl(U, 0.7)), scl(T, 0.28), scl(U, 0.7), scl(S, 0.28), OLDC, OLD);
+  }
+  if (kind === 0) for (const sg of [-1, 1]) chain((t) => add(add(P(t), scl(fr(t)[1], sg * 2.3)), scl(fr(t)[2], 1.25 - 0.35 * Math.sin(((t * n) / 2) * TAU) ** 2)), L, 0.2, 0.05);
+}
+const KIND = [0, 1, 0, 1, 2, 1];
+WINGS.forEach((W) => {
+  const d = norm([W.x, 0, W.z]), aC = Math.atan2(d[2], d[0]), aW = Math.atan2(-d[2], -d[0]);
+  const A = scl(d, edgeR(CI, aC) - 1.5), rW = edgeR(W.isl, aW) - 1.5, B = [W.x - d[0] * rW, W.h, W.z - d[2] * rW];
+  W.bA = A; W.bB = B; bridge(A, B, KIND[W.k]);
+});
+// correntes flutuantes ligando as alas em anel, ancoradas em pilares
+WINGS.forEach((W, k) => {
+  const N = WINGS[(k + 1) % 6], d = norm(sub([N.x, 0, N.z], [W.x, 0, W.z]));
+  const A = add(W.top, add(scl(d, edgeR(W.isl, Math.atan2(d[2], d[0])) - 2.5), [0, 2.2, 0])), B = add(N.top, add(scl(d, -(edgeR(N.isl, Math.atan2(-d[2], -d[0])) - 2.5)), [0, 2.2, 0]));
+  for (const p of [A, B]) { boxA(add(p, [0, -1.2, 0]), 0.8, 1.6, 0.8, OLDC, OLD); blob(add(p, [0, 0.5, 0]), [0.9, 0.5, 0.9], ICO1, OLDD, OLD); }
+  const sag = (k % 2 ? 1 : -1) * rnd(8, 16), S = norm(cross(d, UP)), wob = rnd(4, 9);
+  const P = (t) => add(add(lerp(A, B, t), [0, sag * Math.sin(Math.PI * t), 0]), scl(S, wob * Math.sin(TAU * t) * Math.sin(Math.PI * t)));
+  SEGS.push([A, P(0.5)], [P(0.5), B]);
+  chain(P, len(sub(B, A)) * 1.08, 0.6, 0.45);
+});
+// correntes que descem da ilha central até rochas soltas no vazio
+for (const a of [1.2, 2.6, 4.4]) {
+  const r = edgeR(CI, a) - 2, A = [Math.cos(a) * r, -1, Math.sin(a) * r], B = add(A, [Math.cos(a) * 26, -48, Math.sin(a) * 26]);
+  rockM(add(B, [0, -3, 0]), [5, 4, 4.5], ROCKS[1], ROCK);
+  chain((t) => add(lerp(A, B, t), [Math.cos(a) * Math.sin(Math.PI * t) * 5, 0, Math.sin(a) * Math.sin(Math.PI * t) * 5]), 56, 0.5, 0.3);
+}
+
+// ---------------- câmeras (definidas aqui para os enfeites evitarem a lente) ----------------
+const WP = (k, x, y, z) => WINGS[k].F.P(x, y, z);
+const PRESETS = [
+  { name: 'A Porta', eye: [18, 9, 60], target: [0, 44, -14], fov: 70 },
+  { name: 'Panorama', eye: [250, 175, 235], target: [0, -8, 0], fov: 54 },
+  { name: 'Ponte partida', eye: [90, 3, 40], target: [101, -9, 0], fov: 62 },
+  { name: 'A Balança', eye: WP(0, -24, 13, 24), target: WP(0, 0, 12, -3), fov: 62 },
+  { name: 'O Arquivo', eye: WP(5, 3, 5, 9), target: WP(5, -1, 4, -6), fov: 74 },
+  { name: 'Observatório', eye: WP(2, -21, 10, 19), target: WP(2, 1, 7, -2), fov: 66 },
+];
+function orbitPose(i, N) {
+  const a = (i / N) * TAU + 0.3, r = 290 + Math.sin(a * 2) * 10;
+  return { eye: [Math.sin(a) * r, 72 + 24 * Math.sin(a * 2 + 0.6), Math.cos(a) * r], target: [0, 10, 0], fov: 60 };
+}
+const CAMSEG = [...PRESETS, ...Array.from({ length: 72 }, (_, i) => orbitPose(i, 72))].map((c) => { const d = sub(c.target, c.eye), L = len(d); return [c.eye, add(c.eye, scl(d, Math.min(260, L) / L))]; });
+const segD = (p, a, b) => { const ab = sub(b, a), t = clamp(dot(sub(p, a), ab) / dot(ab, ab), 0, 1); return len(sub(p, add(a, scl(ab, t)))); };
+const nearCam = (p, r) => CAMSEG.some(([a, b]) => segD(p, a, b) < r);
+const inIsl = (p, m) => ISLES.some((H) => Math.hypot(p[0] - H.x, p[2] - H.z) < H.R * 1.2 + m && p[1] > H.y - H.d - m && p[1] < H.y + H.clear);
+const free = (p, m) => !inIsl(p, m) && !SEGS.some(([a, b]) => segD(p, a, b) < m + 4) && !nearCam(p, m + 3);
+
+// ---------------- ilha central: praça em degraus, monumento e a Porta do Último Fôlego ----------------
+dress(CI, 1.2, 1.4);
+boxA([0, 1, -8.5], 24.5, 1, 24.5, STONEA, STONE);
+boxA([0, 3.5, -10.5], 18, 1.5, 19.5, STONEB, STONE);
+for (let j = 0; j < 3; j++) { const yt = 3 + j, zf = 12.9 - j * 1.3; boxA([0, (2 + yt) / 2, (9 + zf) / 2], 6, (yt - 2) / 2, (zf - 9) / 2, j % 2 ? STONEA : STONEB, STONE); }
+for (let j = 0; j < 2; j++) { const yt = 1 + j, zf = 18.6 - j * 1.3; boxA([0, yt / 2, (16 + zf) / 2], 7.5, yt / 2, (zf - 16) / 2, j % 2 ? STONEB : STONEA, STONE); }
+boxA([0, 12, -13], 17.5, 7, 15.5, STONEA, STONE); // bloco do monumento
+for (const [x, z] of [[-17.5, 2.5], [17.5, 2.5], [-17.5, -28.5], [17.5, -28.5]]) boxA([x, 12, z], 1.1, 7.2, 1.1, OLDC, OLD); // quinas reforçadas
+for (let j = 0; j < 7; j++) rockM([rnd(-27, -22), rnd(15, 26), rnd(-24, -12)], [rnd(0.7, 1.6), rnd(0.6, 1.2), rnd(0.7, 1.5)], OLDC, OLD + ph()); // canto quebrado, boiando
+const DZ = 2.5;
+for (const sx of [-1, 1]) boxA([sx * 5.4, 11, DZ + 0.7], 1.3, 6, 0.9, OLDC, OLD);
+boxA([0, 18, DZ + 0.8], 7.2, 1.1, 1.05, OLDC, OLD);
+rbox([-3.3, 20.1, DZ + 0.6], 3.9, 0.7, 0.9, rotXZ(0, 0.36), OLDC, OLD); // frontão, metade esquerda inteira
+rbox([2.4, 19.6, DZ + 0.6], 2.6, 0.7, 0.9, rotXZ(0, -0.36), OLDC, OLD); // metade direita partida
+rbox([6.6, 23.5, DZ + 1.4], 1.3, 0.6, 0.8, rotXZ(0.3, -0.9), OLDC, OLD + ph()); // e o pedaço que falta, flutuando
+for (const sx of [-1, 1]) boxA([sx * 2.05, 10.5, DZ + 0.3], 2.0, 5.5, 0.35, [0.72, 0.67, 0.58], OLD); // folhas da porta
+const EC = [0, 11.2, DZ + 0.66], RELC = [0.8, 0.75, 0.66], GROOVE = [0.2, 0.17, 0.2], GILT = [0.58, 0.48, 0.32];
+const arcE = (r, t, a0, a1, col, z) => { const pts = []; for (let k = 0; k <= 16; k++) { const a = mix(a0, a1, k / 16); pts.push(add(EC, [Math.cos(a) * r, Math.sin(a) * r, z])); } tube(pts, pts.map(() => t), 4, col, OLD, true); };
+for (const [a0, a1] of [[0.25, 1.85], [2.3, 3.95], [4.45, 5.9]]) { arcE(2.75, 0.26, a0 - 0.06, a1 + 0.06, GROOVE, -0.06); arcE(2.75, 0.15, a0, a1, RELC, 0.05); } // círculo partido em três
+// a nuvem em baixo-relevo, lascada e partida em duas metades pelo raio
+for (const [x, y, s, sg] of [[-1.85, -0.25, 0.8, -1], [-1.1, 0.5, 1.0, -1], [-0.55, -0.4, 0.75, -1], [0.6, 0.6, 1.0, 1], [1.4, 0.1, 0.85, 1], [0.9, -0.5, 0.7, 1]]) {
+  const c = add(EC, [x + sg * 0.5, y + 0.35 + sg * 0.12, 0]);
+  blob(add(c, [0, 0, -0.08]), [s * 1.12, s * 0.9, 0.22], ICO2, GROOVE, OLD);
+  blob(c, [s, s * 0.78, 0.26], ICO2, RELC, OLD, 0.22, x * 7);
+}
+{
+  const z = EC[2] + 0.3, bp = [[1.3, 3.0], [-0.6, 1.3], [0.7, 0.95], [-0.9, -0.7], [0.35, -1.0], [-1.1, -2.7]].map(([x, y]) => [x, EC[1] + y, z]);
+  tube(bp.map((p) => add(p, [0, 0, -0.12])), bp.map(() => 0.42), 4, GROOVE, OLD, true);
+  tube(bp, bp.map(() => 0.24), 4, GILT, OLD, true);
+  spike(bp[5], add(bp[5], [-0.25, -0.75, 0]), 0.3, 4, GILT, OLD);
+  for (const k of [3]) for (let j = 0; j < 2; j++) blob(add(lerp(bp[k], bp[k + 1], j / 3), [rnd(-0.2, 0.2), 0, 0.2]), [rnd(0.25, 0.4), rnd(0.18, 0.3), 0.14], ICO1, [0.32, 0.54, 0.34], LEAF, 0.3, k + j); // musgo por cima do raio
+  for (const [x, y] of [[-3.9, 5.2], [3.9, 5.4], [-3.95, -5.3], [3.9, -5.2], [0.05, 5.4]]) rockM(add(EC, [x, y, 0.1]), [0.45, 0.4, 0.3], GROOVE, OLD); // lascas nas bordas das folhas
+  for (let j = 0; j < 5; j++) { const a = rnd(0, TAU), p0 = add(EC, [Math.cos(a) * rnd(0.5, 3), Math.sin(a) * rnd(0.5, 3.5), 0.02]), pts = [p0]; for (let k = 1; k < 4; k++) pts.push(add(pts[k - 1], [rnd(-0.7, 0.7), rnd(-0.9, 0.2), 0])); tube(pts, pts.map(() => 0.04), 3, [0.24, 0.2, 0.24], PLAIN, false); }
+}
+for (let k = 0; k < 6; k++) { // os seis encaixes vazios, fundos e escuros, cada um com o fio de cor da sua Vertente
+  const a = Math.PI / 2 + (k * Math.PI) / 3, c = add(EC, [Math.cos(a) * 3.85, Math.sin(a) * 3.85, 0]);
+  cyl(add(c, [0, 0, -0.45]), add(c, [0, 0, 0.03]), 0.62, 6, [0.03, 0.025, 0.04], PLAIN);
+  ring(add(c, [0, 0, 0.05]), [0, 0, 1], 0.7, 0.07, scl(VERT[k], 0.6), EMIT, 6, 4);
+  glow(add(c, [0, 0, 0.35]), 1.5, VERT[k], 0.3);
+}
+for (let j = 0; j < 16; j++) blob([rnd(-7.4, 7.4), 19.1, DZ + rnd(0, 1.6)], [rnd(0.6, 1.2), rnd(0.25, 0.45), rnd(0.5, 0.9)], ICO1, pick([[0.36, 0.62, 0.36], [0.3, 0.54, 0.36]]), LEAF, 0.3, j);
+for (let j = 0; j < 7; j++) { const x = rnd(-6.8, 6.8), p = [x, 18.6, DZ + 1.9], l = rnd(2.5, 7), pts = []; for (let s = 0; s <= 5; s++) pts.push(add(p, [Math.sin(s * 1.3 + x) * 0.2, -(l * s) / 5, 0.1])); tube(pts, pts.map((_, s) => 0.14 * (1 - s / 7)), 5, [0.32, 0.58, 0.38], pts.map((_, s) => LEAF + 0.02 + (0.4 * s) / 5), true); }
+for (let j = 0; j < 9; j++) rockM([rnd(-9, 9), 5.2, rnd(DZ + 1, DZ + 6)], [rnd(0.4, 0.9), rnd(0.3, 0.6), rnd(0.4, 0.9)], OLDD, OLD);
+// A Que Respira: a primeira sopradora, ajoelhada (um joelho no chão, o outro erguido), oferecendo um Âmago de pedra; a cabeça partida flutua
+{
+  const S = 3.5, O = [0, 20.2, -14.5], Sp = (x, y, z) => add(O, [x * S, y * S, z * S]), oc = OLDC, FR = [0.88, 0.84, 0.76];
+  boxA([0, 19.6, -13], 17, 0.6, 15, OLDD, OLD);
+  lathe(Sp(0, 0, -1.5), [[0.01, 0, 0, 0, oc], [3.4 * S, 0.1 * S, 0.06, 0.1, oc], [3.3 * S, 1.2 * S, 0.08, 0.3, oc], [3.0 * S, 3 * S, 0.08, 0.3, oc], [2.7 * S, 5.4 * S, 0.05, 0.1, oc], [0.01, 6 * S, 0, 0, oc]], 10, 1.7, ID, OLD); // manto em volta do quadril
+  const limb = (pts, rs) => { tube(pts.map((p) => Sp(...p)), rs.map((r) => r * S), 6, oc, OLD); for (let k = 1; k < pts.length; k++) blob(Sp(...pts[k]), [rs[k] * S, rs[k] * S, rs[k] * S], ICO1, oc, OLD); };
+  limb([[-1.8, 5.2, -1.5], [-2.6, 1.1, 2.6], [-4.4, 0.8, -2.6]], [1.65, 1.3, 0.9]); // joelho esquerdo no chão, canela de lado
+  rbox(Sp(-4.9, 0.45, -3.4), 0.7 * S, 0.45 * S, 1.0 * S, rotXZ(0, 0, -0.5), oc, OLD);
+  limb([[1.8, 5.2, -1.5], [2.2, 6.2, 3.4], [2.2, 0.9, 3.6]], [1.65, 1.38, 0.95]); // joelho direito erguido
+  rbox(Sp(2.2, 0.45, 4.4), 0.85 * S, 0.45 * S, 1.1 * S, ID, oc, OLD); // pé
+  lathe(Sp(0, 5.0, -1.5), [[3.0 * S, 0, 0.03, 0, oc], [3.3 * S, 3 * S, 0.04, 0.1, oc], [3.9 * S, 6.4 * S, 0.04, 0.1, oc], [3.6 * S, 8.8 * S, 0.03, 0, oc], [1.4 * S, 10.3 * S, 0, 0, oc], [0.01, 10.5 * S, 0, 0, oc]], 10, 2.3, rotXZ(0.12, 0), OLD);
+  blob(Sp(0, 13, -2.6), [4.6 * S, 3 * S, 2.5 * S], ICO2, oc, OLD, 0.08, 4); // manto nas costas
+  for (const sx of [-1, 1]) {
+    const sh = Sp(sx * 3.9, 14, -0.4), el = Sp(sx * 4.5, 9.8, 1.8), hd = Sp(sx * 1.8, 9.6, 4.4);
+    blob(sh, [1.8 * S, 1.6 * S, 1.8 * S], ICO2, oc, OLD);
+    tube([sh, el], [1.2 * S, 1.0 * S], 6, oc, OLD); blob(el, [1.0 * S, 1.0 * S, 1.0 * S], ICO1, oc, OLD);
+    tube([el, hd], [0.95 * S, 0.8 * S], 6, oc, OLD); blob(hd, [0.95 * S, 0.75 * S, 1.25 * S], ICO1, oc, OLD);
+  }
+  const am = Sp(0, 10.2, 4.9);
+  blob(am, [1.9 * S, 1.9 * S, 1.9 * S], ICO2, [0.86, 0.82, 0.76], OLD);
+  for (const n of [[0, 1, 0.2], [1, 0.3, 0.4], [-0.6, 0.4, 1]]) ring(am, n, 1.9 * S + 0.03, 0.1, [1, 0.9, 0.62], EMIT, 32, 4);
+  glow(am, 12, [1, 0.88, 0.6], 0.35);
+  cyl(Sp(0, 15.1, -0.35), Sp(0, 16.2, -0.2), 1.2 * S, 12, oc, OLD); // toco do pescoço
+  for (let j = 0; j < 6; j++) { const a = (j / 6) * TAU; rockM(Sp(Math.cos(a) * 0.75, 16.3 + Math.sin(a * 2 + 1) * 0.3, -0.2 + Math.sin(a) * 0.75), [0.55 * S, rnd(0.3, 0.6) * S, 0.5 * S], FR, OLD); } // borda partida, irregular
+  for (let j = 0; j < 6; j++) rockM(Sp(rnd(-0.8, 1.2), rnd(17.6, 20), rnd(-0.6, 0.8)), [rnd(0.22, 0.42) * S, rnd(0.18, 0.32) * S, rnd(0.22, 0.38) * S], oc, OLD + ph());
+  const hm = ph(), hr = rotXZ(0.2, -0.17), hc = Sp(0.7, 23.2, 0.3), hp = (x, y, z) => add(hc, hr([x * S, y * S, z * S])), HM = OLD + hm, lid = scl(oc, 0.82);
+  blob(hp(0, 0.55, -0.1), [1.85 * S, 1.6 * S, 1.95 * S], ICO2, oc, HM, 0, 0, hr); // crânio
+  rbox(hp(0, 1.75, -0.25), 1.45 * S, 0.35 * S, 1.6 * S, hr, oc, HM); // topo achatado
+  blob(hp(0, 0.9, -0.75), [1.95 * S, 1.6 * S, 1.6 * S], ICO2, OLDD, HM, 0.06, 9, hr); // cabelo preso
+  rbox(hp(0, -0.75, 0.45), 1.35 * S, 0.75 * S, 1.3 * S, hr, oc, HM); // maxilar
+  rbox(hp(0, -1.25, 1.2), 0.7 * S, 0.45 * S, 0.55 * S, hr, oc, HM); // queixo
+  rbox(hp(0, -0.1, 1.95), 0.2 * S, 0.62 * S, 0.34 * S, hr, oc, HM); // nariz reto
+  for (const sx of [-1, 1]) blob(hp(sx * 0.62, 0.32, 1.66), [0.42 * S, 0.07 * S, 0.12 * S], ICO1, lid, HM, 0, 0, hr); // olhos fechados
+  blob(hp(0, -0.85, 1.55), [0.38 * S, 0.06 * S, 0.1 * S], ICO1, lid, HM, 0, 0, hr); // boca
+  rbox(hp(0, -1.62, 0.15), 1.25 * S, 0.12 * S, 1.2 * S, comp(hr, rotXZ(0.22, 0.1)), FR, HM); // face de quebra, plana
+  for (let j = 0; j < 4; j++) { const a = (j / 4) * TAU + 0.4; rockM(hp(Math.cos(a) * 0.9, -1.75, 0.15 + Math.sin(a) * 0.9), [0.35 * S, 0.22 * S, 0.32 * S], FR, HM); }
+}
+// colunata partida em volta da praça
+for (let k = 0; k < 14; k++) {
+  const a = (k / 14) * TAU + 0.11;
+  const rc = Math.min(43, edgeR(CI, Math.atan2(Math.cos(a), Math.sin(a))) - 4), x = Math.sin(a) * rc, z = Math.cos(a) * rc;
+  if (angD(a, 0) < 0.36 || WINGS.some((W) => angD(a, W.ang) < 0.14) || (Math.abs(x) < 28 && z > -36 && z < 19)) continue;
+  const nD = 2 + ((R() * 5) | 0), whole = nD >= 6;
+  boxA([x, 0.45, z], 1.8, 0.45, 1.8, OLDD, OLD);
+  for (let j = 0; j < Math.min(nD, 6); j++) cyl([x, 0.9 + j * 2.6, z], [x, 0.9 + (j + 1) * 2.6 - 0.05, z], 1.25, 14, OLDC, OLD);
+  if (whole) boxA([x, 0.9 + 6 * 2.6 + 0.45, z], 1.8, 0.45, 1.8, OLDC, OLD);
+  else {
+    const m = ph(), y0 = 0.9 + nD * 2.6;
+    for (let j = 0; j < 2; j++) { const tl = rotXZ(rnd(-0.35, 0.35), rnd(-0.35, 0.35)), c = [x + rnd(-1, 1), y0 + 2.4 + j * 3.6, z + rnd(-1, 1)]; cyl(add(c, tl([0, -1.27, 0])), add(c, tl([0, 1.27, 0])), 1.25, 14, OLDC, OLD + m); }
+    if (R() < 0.6) { const d = norm([Math.cos(a), 0, -Math.sin(a)]), c = [x + d[0] * 3.5, 1.3, z + d[2] * 3.5]; cyl(add(c, scl(d, -1.3)), add(c, scl(d, 1.3)), 1.25, 14, OLDC, OLD); }
+  }
+}
+// estantes tombadas de costas (livros à mostra) e pilhas de livros
+for (let j = 0, tries = 0; j < 8 && tries < 400; tries++) {
+  const a = R() * TAU, r = rnd(20, 32), x = Math.sin(a) * r, z = Math.cos(a) * r;
+  if ((Math.abs(x) < 28 && z > -37 && z < 20) || (Math.abs(x) < 14 && z > 0) || WINGS.some((W) => angD(a, W.ang) < 0.2)) continue;
+  bookcase([x, 0.7, z], comp(rotXZ(0, 0, R() * TAU), rotXZ(-Math.PI / 2 + rnd(-0.05, 0.05), 0)), rnd(3.4, 4.6), rnd(6, 8), 1.4, 5, 0, false, 0.2);
+  for (let s = 0; s < 3; s++) stack([x + rnd(-4, 4), 0, z + rnd(-4, 4)], 2 + ((R() * 5) | 0), R() * TAU);
+  j++;
+}
+for (const [x, y, z] of [[-26, 30, -18], [24, 38, -26], [-30, 44, 14]]) {
+  const m = ph(), o = [x, y, z], rot = rotXZ(rnd(-0.6, 0.6), rnd(-0.8, 0.8), R() * TAU);
+  bookcase(o, rot, 4, 7.5, 1.3, 5, m, false, 0.25);
+  for (let s = 0; s < 6; s++) fbook(add(o, [rnd(-6, 6), rnd(-4, 8), rnd(-6, 6)]), rnd(1.2, 1.8), rrot(), pick(BOOKF), ph());
+}
+
+// ---------------- as seis alas ----------------
+function stela(W) {
+  const F = W.F, z = W.R - 7;
+  fbox(F, 5.5, 2.6, z, 1.0, 2.6, 0.55, OLDC, OLD); fbox(F, 5.5, 5.5, z, 1.25, 0.3, 0.7, OLDD, OLD);
+  ring(F.P(5.5, 3.4, z + 0.6), F.Z, 0.7, 0.1, VERT[W.k], EMIT, 24, 4);
+  glow(F.P(5.5, 3.4, z + 0.9), 2.5, VERT[W.k], 0.4);
+}
+function rimShelves(W, angs) { // estantes tombadas de costas na borda, livros à mostra
+  for (const a of angs) {
+    const r = edgeR(W.isl, a) - 12, lx = Math.cos(a) * r, lz = Math.sin(a) * r, yaw = W.yaw + Math.atan2(lx, -lz) + rnd(-0.4, 0.4);
+    bookcase(W.F.P(lx, 0.7, lz), comp(rotXZ(0, 0, yaw), rotXZ(-Math.PI / 2, 0)), rnd(3.6, 4.6), rnd(6, 8), 1.4, 5, 0, false, 0.2);
+    stack(W.F.P(lx + rnd(-3, 3), 0, lz + rnd(-3, 3)), 2 + ((R() * 4) | 0), R() * TAU);
+  }
+}
+function alaPeso(W) { // a balança: a pedra está no prato que pende no alto
+  const F = W.F, P = F.P, BZ = -3, th = 0.36, Lb = 12;
+  fbox(F, 0, 0.6, BZ, 3.2, 0.6, 3.2, OLDC, OLD);
+  fcyl(F, [0, 1.2, BZ], [0, 21, BZ], 0.85, 12, BRONZE, METAL);
+  blob(P(0, 21.4, BZ), [1.4, 1.4, 1.4], ICO2, BRONZE, METAL);
+  const eL = P(-Lb * Math.cos(th), 21.4 - Lb * Math.sin(th), BZ), eH = P(Lb * Math.cos(th), 21.4 + Lb * Math.sin(th), BZ);
+  tube([eL, P(0, 21.4, BZ), eH], [0.5, 0.65, 0.5], 8, BRONZE, METAL);
+  for (const [e, drop, high] of [[eL, 15.5, false], [eH, 9, true]]) {
+    blob(e, [0.8, 0.8, 0.8], ICO1, BRONZE, METAL);
+    const pc = add(e, [0, -drop, 0]);
+    lathe(pc, [[0.01, -0.9, 0, 0, BRONZE], [2.6, -0.75, 0, 0, BRONZE], [3.7, 0.15, 0, 0, BRONZE], [3.45, 0.4, 0, 0, BRONZE], [2.4, -0.3, 0, 0, BRONZE], [0.01, -0.45, 0, 0, BRONZE]], 24, 0, ID, METAL);
+    for (let j = 0; j < 3; j++) { const a = (j * TAU) / 3 + 0.4, q = add(pc, [Math.cos(a) * 3.4, 0.3, Math.sin(a) * 3.4]); chain((t) => lerp(e, q, t), len(sub(q, e)), 0.2, 0); }
+    if (high) stoneAt(add(pc, [0, 1.1, 0]), 0);
+    else for (let j = 0; j < 5; j++) rbox(add(pc, [rnd(-1.6, 1.6), -0.3 + j * 0.34, rnd(-1.6, 1.6)]), 0.6, 0.16, 0.8, rotXZ(0, 0, R() * TAU), pick(BOOKS), PLAIN);
+  }
+  for (const [x, y, z] of [[-12, 27, 6], [4, 33, 10], [14, 29, -12], [-6, 36, -14]]) { // estantes de cabeça para baixo
+    const m = ph(), o = P(x, y, z);
+    bookcase(o, comp(rotXZ(0, 0, R() * TAU), rotXZ(Math.PI + rnd(-0.3, 0.3), rnd(-0.3, 0.3))), 4, 8, 1.3, 5, m, false, 0.2);
+    for (let s = 0; s < 4; s++) fbook(add(o, [rnd(-5, 5), rnd(-12, -2), rnd(-5, 5)]), rnd(1.2, 1.7), rrot(), pick(BOOKF), ph());
+  }
+  rimShelves(W, [Math.PI * 1.2, Math.PI * 1.5, Math.PI * 1.8]);
+}
+function alaImpeto(W) { // o pórtico avança sobre o abismo; o pêndulo parou no meio do balanço; seis pedras em órbita
+  const F = W.F, ze = -(W.R - 6), zo = ze - 16;
+  for (const sx of [-1, 1]) { fbox(F, sx * 6, 15, ze, 1.6, 15, 1.6, OLDC, OLD); fbox(F, sx * 6, 0.6, ze, 2.4, 0.6, 2.4, OLDD, OLD); }
+  fbox(F, 0, 31, ze, 8, 1.3, 2, OLDC, OLD);
+  fbox(F, 0, 31, (ze + zo) / 2, 1.3, 1.1, (ze - zo) / 2 + 1, OLDC, OLD); // braço sobre o vazio
+  cyl(F.P(0, 18, ze - 1), F.P(0, 30, zo + 2), 0.75, 8, OLDD, OLD); // escora
+  const pv = F.P(0, 29.6, zo), phi = 0.32, Lp = 32, bob = add(pv, add(scl(F.U, -Lp * Math.cos(phi)), scl(F.Z, -Lp * Math.sin(phi)))), top = add(bob, scl(sub(pv, bob), 5.4 / Lp));
+  blob(pv, [1.5, 1.5, 1.5], ICO1, BRONZE, METAL);
+  chain((t) => lerp(pv, top, t), len(sub(top, pv)), 0.85, 0);
+  blob(bob, [2.2, 5.2, 5.2], ICO2, OLDC, OLD, 0.04, 2, rotXZ(0, 0, W.yaw)); // peso: disco de pedra esculpida
+  ring(bob, F.X, 5.15, 0.5, BRONZE, METAL, 36, 6);
+  for (const sg of [-1, 1]) { ring(add(bob, scl(F.X, sg * 1.75)), F.X, 3.3, 0.22, OLDD, OLD, 30, 5); ring(add(bob, scl(F.X, sg * 2.05)), F.X, 1.7, 0.2, OLDD, OLD, 24, 5); }
+  stoneAt(add(bob, scl(F.X, 2.6)), 1);
+  for (let j = 0; j < 9; j++) { const a = phi * (1 - (2 * (j + 1)) / 10); ring(add(pv, add(scl(F.U, -Lp * Math.cos(a)), scl(F.Z, -Lp * Math.sin(a)))), F.X, 0.55, 0.07, scl(VERT[1], 0.7), EMIT, 10, 4); } // rastro do balanço
+  const oc = add(W.top, [0, 9, 0]), tilt = rotXZ(0.32, 0.2), RO = W.R + 6;
+  ring(oc, tilt([0, 1, 0]), RO, 0.09, scl(VERT[1], 0.6), EMIT + 0.7, 72, 4);
+  for (let j = 0; j < 6; j++) { const a = (j / 6) * TAU, s = rnd(2.2, 2.8); rockM(add(oc, tilt([Math.cos(a) * RO, 0, Math.sin(a) * RO])), [s * 1.3, s * 0.7, s * 1.1], [0.42, 0.66, 0.74], ROCK + 0.7); }
+}
+function alaCalor(W) { // observatório partido: a tempestade engaiolada e o telescópio que mira a tempestade congelada
+  const F = W.F;
+  for (let j = 0; j < 22; j++) {
+    if (j % 7 === 3) continue;
+    const a = ((j + 0.5) / 22) * TAU, r = 13.5, hh = j % 5 === 0 ? 0.7 : 1.25;
+    box([W.x + Math.cos(a) * r, W.h + hh, W.z + Math.sin(a) * r], scl([-Math.sin(a), 0, Math.cos(a)], 1.85), [0, hh, 0], scl([Math.cos(a), 0, Math.sin(a)], 0.7), STONEA, STONE);
+  }
+  for (let j = 0; j < 11; j++) {
+    const a = (j / 11) * TAU + 0.2, br = j % 3 === 1 ? rnd(0.4, 0.7) : 1, arc = (u0, u1, off) => { const pts = []; for (let s = 0; s <= 10; s++) { const u = mix(u0, u1, s / 10); pts.push(add([W.x + Math.cos(a) * 13.5 * Math.cos(u), W.h + 2.4 + 14 * Math.sin(u), W.z + Math.sin(a) * 13.5 * Math.cos(u)], off)); } tube(pts, pts.map(() => 0.32), 6, BRASS, METAL); };
+    arc(0, (Math.PI / 2) * br, [0, 0, 0]);
+    if (br < 1) arc((Math.PI / 2) * (br + 0.12), Math.PI / 2 - 0.1, [Math.cos(a) * 3, 4, Math.sin(a) * 3]);
+  }
+  ring([W.x, W.h + 16.4, W.z], UP, 1.6, 0.4, BRASS, METAL, 20, 6);
+  fcyl(F, [0, 0, 0], [0, 1, 0], 5.6, 22, OLDC, OLD);
+  for (let j = 0; j < 16; j++) { const a = (j / 16) * TAU; fcyl(F, [Math.cos(a) * 4.6, 1, Math.sin(a) * 4.6], [Math.cos(a) * 4.6, 11, Math.sin(a) * 4.6], 0.16, 5, IRON, METAL); }
+  for (const [y, r] of [[1.3, 0.25], [6, 0.18], [11, 0.3]]) ring(F.P(0, y, 0), UP, 4.6, r, IRON, METAL, 24, 5);
+  lathe(F.P(0, 11, 0), [[4.7, 0, 0, 0, IRON], [3.8, 1.6, 0, 0, IRON], [1.5, 2.8, 0, 0, IRON], [0.01, 3.1, 0, 0, IRON]], 20, 0, ID, METAL);
+  for (let j = 0; j < 6; j++) blob(F.P(rnd(-1.7, 1.7), 6.5 + rnd(-1.2, 1.2), rnd(-1.7, 1.7)), [rnd(1.5, 2.4), rnd(1.1, 1.7), rnd(1.5, 2.4)], ICO2, [0.42, 0.4, 0.62], CLOUD, 0.15, j);
+  for (let j = 0; j < 6; j++) { const a = rnd(0, TAU), pts = [F.P(0, 6.5, 0)]; for (let s = 1; s <= 4; s++) pts.push(F.P(Math.cos(a) * 4.5 * (s / 4) + rnd(-0.5, 0.5), 6.5 + rnd(-1.6, 1.6), Math.sin(a) * 4.5 * (s / 4) + rnd(-0.5, 0.5))); tube(pts, pts.map(() => 0.11), 4, [1, 0.8, 0.52], EMIT, true); }
+  stoneAt(F.P(0, 9.4, 0), 2);
+  glow(F.P(0, 6.5, 0), 14, [1, 0.55, 0.3], 0.45); glow(F.P(0, 6.5, 0), 7, [0.6, 0.7, 1], 0.3);
+  const t0 = F.P(-8, 5.5, -6), dir = norm(sub(STORM, t0)), t1 = add(t0, scl(dir, 13)), tb = add(t0, scl(dir, -4));
+  tube([tb, t0, t1], [0.9, 1.05, 1.35], 12, BRASS, METAL);
+  for (const f of [0.15, 0.55, 0.9]) ring(lerp(tb, t1, f), dir, 1.25 + f * 0.25, 0.14, BRONZE, METAL, 18, 5);
+  for (let j = 0; j < 3; j++) { const a = (j * TAU) / 3; cyl(t0, F.P(-8 + Math.cos(a) * 3, 0, -6 + Math.sin(a) * 3), 0.2, 5, BRONZE, METAL); }
+}
+function alaCoesao(W) { // a estátua explodida, parada no instante da ruptura; a pedra é o coração dela
+  const F = W.F, K = 1.45, ex = 1.22, yr = rotXZ(0, 0, W.yaw), c0 = F.P(0, 13.4 * K, 0);
+  fbox(F, 0, 1, 0, 3.4 * K, 1, 3.4 * K, OLDC, OLD);
+  lathe(F.P(0, 2, 0), [[3 * K, 0, 0.05, 0.1, OLDC], [2.7 * K, 2 * K, 0.08, 0.4, OLDC], [2.2 * K, 3.4 * K, 0.12, 0.8, OLDC], [0.01, 3.2 * K, 0, 0, OLDC]], 18, 4.4, ID, OLD); // pés e barra do manto, ainda presos
+  const X = (x, y, z) => add(c0, scl(sub(F.P(x * K, y * K, z * K), c0), ex));
+  const piece = (x, y, z, s, col = OLDC) => { const m = ph(), r = comp(yr, rotXZ(rnd(-0.25, 0.25), rnd(-0.25, 0.25))); blob(X(x, y, z), scl(s, K), ICO2, col, OLD + m, 0.06, x + y, r); return [m, r]; };
+  const seg = (a, b, r0, r1) => tube([X(...a), X(...b)], [r0 * K, r1 * K], 9, OLDC, OLD + ph(), true);
+  const [hm, hr] = piece(0, 19.0, 0, [1.3, 1.6, 1.4]); // cabeça
+  rbox(add(X(0, 19.0, 0), hr([0, -0.1, 1.35 * K])), 0.2 * K, 0.45 * K, 0.3 * K, hr, OLDC, OLD + hm);
+  piece(0, 17.1, 0, [0.7, 0.6, 0.7]);
+  piece(-1.5, 13.6, 0, [1.3, 2.6, 1.3]); piece(1.5, 13.6, 0, [1.3, 2.6, 1.3]); // tronco rachado ao meio
+  piece(0, 9.8, 0, [2.2, 1.4, 1.6], OLDD);
+  piece(0, 7.0, 0, [2.5, 1.5, 2.1]); // saia do manto
+  for (const sx of [-1, 1]) piece(sx * 2.9, 15.9, 0, [1.05, 0.9, 1]);
+  seg([-3.2, 15.2, 0], [-3.5, 12.5, 0.4], 0.75, 0.62); seg([-3.5, 12.0, 0.6], [-3.0, 9.9, 1.6], 0.6, 0.5); piece(-2.9, 9.3, 2.0, [0.7, 0.5, 0.9]); // braço que pende
+  seg([3.4, 15.6, 0.3], [4.8, 15.0, 2.4], 0.75, 0.62); seg([5.2, 15.0, 3.0], [6.2, 15.6, 5.2], 0.6, 0.5); piece(6.5, 15.8, 6.1, [0.65, 0.5, 0.95]); // braço estendido para a frente
+  for (let j = 0; j < 10; j++) { const d = norm([rnd(-1, 1), rnd(-0.8, 0.8), rnd(-1, 1)]); rockM(add(c0, scl(d, rnd(4, 12))), [rnd(0.25, 0.5), rnd(0.2, 0.4), rnd(0.25, 0.45)], OLDC, OLD + ph()); }
+  stoneAt(c0, 3);
+  for (let j = 0; j < 3; j++) {
+    const a = (j * TAU) / 3 + 0.5, A = F.P(Math.cos(a) * (W.R - 5), 2.6, Math.sin(a) * (W.R - 5)), B = add(c0, [Math.cos(a) * 7, rnd(-4, -1), Math.sin(a) * 7]);
+    fbox(F, Math.cos(a) * (W.R - 5), 1.3, Math.sin(a) * (W.R - 5), 0.7, 1.3, 0.7, OLDC, OLD);
+    chain((t) => add(lerp(A, B, t), [0, Math.sin(Math.PI * t) * 3, 0]), len(sub(B, A)) * 1.05, 0.26, 0.15);
+  }
+  rimShelves(W, [Math.PI * 1.2, Math.PI * 1.8]);
+}
+function alaLuz(W) { // seis lampiões, um só aceso; dois espelhos levam o feixe até a porta de luz que guarda a pedra
+  const F = W.F, gz = -(W.R - 6), lit = 1, lamps = [], LC = [1, 0.88, 0.5];
+  for (const sx of [-1, 1]) fbox(F, sx * 3.4, 5, gz, 0.9, 5, 0.9, OLDC, OLD);
+  fbox(F, 0, 10.6, gz, 4.6, 0.7, 1.1, OLDC, OLD);
+  for (let j = 0; j < 9; j++) fbox(F, -2.4 + j * 0.6, 5, gz, 0.07, 4.9, 0.07, [1, 0.93, 0.66], EMIT);
+  glow(F.P(0, 5, gz), 10, VERT[4], 0.4);
+  fbox(F, 0, 0.6, gz - 2.6, 1, 0.6, 1, OLDC, OLD); stoneAt(F.P(0, 2.3, gz - 2.6), 4);
+  for (let j = 0; j < 6; j++) {
+    const a = (j / 6) * TAU + 0.3, x = Math.cos(a) * 11, z = Math.sin(a) * 11 + 1, on = true, c = F.P(x, 7.4, z);
+    fbox(F, x, 0.35, z, 0.8, 0.35, 0.8, OLDC, OLD);
+    fcyl(F, [x, 0.7, z], [x, 6.45, z], 0.28, 8, IRON, METAL);
+    fbox(F, x, 6.4, z, 0.85, 0.06, 0.85, IRON, METAL);
+    for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) fcyl(F, [x + dx * 0.78, 6.4, z + dz * 0.78], [x + dx * 0.78, 8.4, z + dz * 0.78], 0.07, 4, IRON, METAL);
+    spike(F.P(x, 8.4, z), F.P(x, 9.7, z), 1.1, 4, IRON, METAL);
+    if (on) { spike(F.P(x, 6.5, z), F.P(x, 8.2, z), 0.5, 6, [1, 0.62, 0.22], EMIT); spike(F.P(x, 6.5, z + 0.12), F.P(x, 7.6, z + 0.12), 0.27, 6, [1, 0.97, 0.75], EMIT); glow(c, j === lit ? 10 : 6, LC, j === lit ? 0.9 : 0.5); }
+    else box(c, scl(F.X, 0.74), scl(F.U, 0.95), scl(F.Z, 0.74), [0.46, 0.56, 0.7], METAL);
+    lamps.push(c);
+  }
+  const mp = [[-7, 3], [3, -10]].map(([x, z]) => F.P(x, 5.6, z)), path = [lamps[lit], ...mp, F.P(0, 5, gz)];
+  mp.forEach((m, i) => {
+    const n = norm(add(norm(sub(path[i], m)), norm(sub(path[i + 2], m)))), rot = rotXZ(0, 0, Math.atan2(-n[0], n[2])), P2 = (px, py, pz) => add(m, rot([px, py, pz]));
+    rbox(P2(0, -5.2, 0), 2.6, 0.4, 1.2, rot, OLDC, OLD);
+    rbox(P2(0, 0, -0.1), 2.7, 4.9, 0.35, rot, [0.22, 0.18, 0.2], METAL); // moldura escura e grossa
+    rbox(P2(0, 0, 0.2), 2.2, 4.4, 0.06, rot, [0.6, 0.82, 0.95], EMIT); // face do espelho
+    const g = comp(rot, rotXZ(0, 0.6));
+    rbox(P2(-0.5, 0.6, 0.28), 0.28, 3.4, 0.02, g, [1, 1, 1], EMIT); rbox(P2(0.5, -0.4, 0.28), 0.12, 2.6, 0.02, g, [1, 1, 1], EMIT);
+  });
+  for (let i = 0; i < 3; i++) cyl(path[i], path[i + 1], 0.32, 6, [1, 0.9, 0.55], EMIT);
+  rimShelves(W, [Math.PI * 1.2, Math.PI * 1.8]);
+}
+function alaEco(W) { // o arquivo redondo: estantes de livros em branco, o púlpito com o último livro que lembra
+  const F = W.F;
+  for (let j = 0; j < 16; j++) {
+    const a = (j / 16) * TAU, lx = Math.cos(a), lz = Math.sin(a);
+    if (lz > 0.8) continue;
+    const yaw = W.yaw + Math.atan2(lx, -lz), tl = j % 5 === 2 ? rnd(0.08, 0.18) : 0;
+    bookcase(F.P(lx * 12.5, 0, lz * 12.5), comp(rotXZ(0, 0, yaw), rotXZ(tl, 0)), 4.8, 12, 1.3, 7, 0, true, 0.06);
+  }
+  lathe(F.P(0, 0, 0), [[1.6, 0, 0, 0, OLDC], [1.3, 0.6, 0, 0, OLDC], [0.7, 1.2, 0, 0, OLDC], [0.6, 3.4, 0, 0, OLDC], [1.1, 3.9, 0, 0, OLDC], [0.01, 4, 0, 0, OLDC]], 14, 1, ID, OLD);
+  const lr = comp(rotXZ(0, 0, W.yaw), rotXZ(-0.35, 0));
+  rbox(F.P(0, 4.2, 0), 1.6, 0.18, 1.1, lr, OLDD, OLD);
+  obook(add(F.P(0, 4.42, 0), lr([0, 0.05, 0])), 1.5, comp(lr, rotXZ(0, Math.PI / 2)), [0.44, 0.26, 0.58], 0, 1.25, [0.8, 0.68, 0.98], EMIT);
+  glow(F.P(0, 5, 0), 6, VERT[5], 0.35);
+  stoneAt(F.P(0, 7.4, 0), 5);
+  for (let j = 0; j < 44; j++) { const a = rnd(0, TAU), r = rnd(3, 9.5), p = F.P(Math.cos(a) * r, rnd(3, 15), Math.sin(a) * r); if (nearCam(p, 5)) continue; if (j % 3) fbook(p, rnd(0.7, 1.2), rrot(), pick(BLANK), ph()); else page(p, rnd(0.5, 0.8), rrot(), ph()); }
+}
+[alaPeso, alaImpeto, alaCalor, alaCoesao, alaLuz, alaEco].forEach((f, k) => { const W = WINGS[k]; dress(W.isl); stela(W); f(W); });
+
+// ---------------- fragmentos da biblioteca à deriva ----------------
+for (let j = 0, tries = 0; j < 9 && tries < 2000; tries++) {
+  const a = R() * TAU, r = rnd(80, 300), y = rnd(-60, 60), Rr = rnd(5, 9), x = Math.sin(a) * r, z = Math.cos(a) * r;
+  if (ISLES.some((H) => Math.hypot(H.x - x, (H.y - y) * 1.5, H.z - z) < H.R + Rr + 22) || !free([x, y, z], Rr + 6)) continue;
+  const H = island(x, y, z, Rr, Rr * 1.6, 40 + j * 3.3, pick(ROCKS), 12); dress(H, 0.6, 0.6);
+  if (j % 2) bookcase([x, y, z], rotXZ(rnd(-0.1, 0.1), rnd(-0.1, 0.1), R() * TAU), 4, rnd(7, 9), 1.3, 5, 0, false, 0.15);
+  else for (const sx of [-1, 1]) { const n = 1 + ((R() * 3) | 0); for (let k = 0; k < n; k++) cyl([x + sx * 2.5, y + k * 2.6, z], [x + sx * 2.5, y + (k + 1) * 2.6 - 0.05, z], 1.1, 12, OLDC, OLD); }
+  stack([x + rnd(-2, 2), y, z + rnd(-2, 2)], 4, R() * TAU);
+  j++;
+}
+for (let j = 0, tries = 0; j < 34 && tries < 3000; tries++) { // estantes à deriva, girando devagar, derramando livros
+  const a = R() * TAU, r = rnd(55, 320), p = [Math.sin(a) * r, rnd(-90, 110), Math.cos(a) * r];
+  if (!free(p, 9)) continue;
+  const m = ph();
+  bookcase(p, rrot(), rnd(3.2, 4.6), rnd(6, 10), 1.3, 4 + ((R() * 3) | 0), m, false, 0.25);
+  for (let s = 0; s < 8; s++) { const q = add(p, [rnd(-6, 6), rnd(-6, 6), rnd(-6, 6)]); if (free(q, 1)) fbook(q, rnd(1.2, 1.9), rrot(), pick(BOOKF), ph()); }
+  j++;
+}
+for (let j = 0, tries = 0; j < 210 && tries < 20000; tries++) { // livros soltos: menos, maiores e perto das ilhas
+  const near = j < 160, a = R() * TAU, r = near ? rnd(30, 150) : rnd(150, 300), p = [Math.sin(a) * r, near ? rnd(-30, 60) : rnd(-80, 100), Math.cos(a) * r];
+  if (!free(p, 2)) continue;
+  const h = rnd(1.8, 2.8);
+  if (R() < 0.45) obook(p, h, rrot(), pick(BOOKF), ph(), rnd(0.6, 1.3)); else fbook(p, h, rrot(), pick(BOOKF), ph());
+  j++;
+}
+for (let j = 0, tries = 0; j < 70 && tries < 8000; tries++) {
+  const a = R() * TAU, r = rnd(25, 180), p = [Math.sin(a) * r, rnd(-40, 70), Math.cos(a) * r];
+  if (!free(p, 1.5)) continue;
+  page(p, rnd(1.0, 1.5), rrot(), ph()); j++;
+}
+for (let j = 0, tries = 0; j < 100 && tries < 4000; tries++) {
+  const a = R() * TAU, r = rnd(60, 360), p = [Math.sin(a) * r, rnd(-140, 110), Math.cos(a) * r], s = rnd(1, 5);
+  if (!free(p, s + 2)) continue;
+  rockM(p, [s * 1.2, s * 0.8, s], pick(ROCKS), ROCK + ph()); j++;
+}
+
+// ---------------- ao longe: pedaços da cidade dos Nímbrios ----------------
+for (let j = 0; j < 12; j++) {
+  const a = (j / 12) * TAU + rnd(-0.2, 0.2), r = rnd(520, 820), Rr = rnd(18, 45), x = Math.sin(a) * r, z = Math.cos(a) * r, y = rnd(-150, 190);
+  if (Math.abs(Math.atan2(x - STORM[0], z - STORM[2])) < 0 || Math.hypot(x - STORM[0], z - STORM[2]) < 260) continue;
+  const H = island(x, y, z, Rr, Rr * 1.8, 70 + j, pick(ROCKS)), nT = 1 + ((R() * 3) | 0), tc = [0.66, 0.64, 0.74];
+  for (let k = 0; k < nT; k++) {
+    const hh = rnd(30, 90), tr = rnd(4, 9), c = [x + rnd(-0.4, 0.4) * Rr, y, z + rnd(-0.4, 0.4) * Rr], br = R() < 0.5;
+    lathe(c, [[tr * 1.4, 0, 0.05, 0, tc], [tr, hh * 0.1, 0.04, 0, tc], [tr * 0.9, hh * (br ? 0.6 : 0.8), 0.06, br ? 2 : 0, tc], [tr * 1.15, hh * (br ? 0.62 : 0.84), 0.04, 0, tc], [br ? tr * 0.8 : 0.01, hh * (br ? 0.66 : 1), 0.1, br ? 2.5 : 0, tc], ...(br ? [[0.01, hh * 0.67, 0, 0, tc]] : [])], 10, j + k, rotXZ(rnd(-0.12, 0.12), rnd(-0.12, 0.12)), OLD);
+  }
+  void H;
+}
+for (let j = 0; j < 60; j++) { const a = R() * TAU, r = rnd(380, 700), s = rnd(3, 12); rockM([Math.sin(a) * r, rnd(-220, 240), Math.cos(a) * r], [s * 1.3, s * 0.8, s], pick(ROCKS), ROCK); }
+
+// ---------------- a tempestade congelada: o céu que os Nímbrios sorveram ----------------
+{
+  const C = STORM, SC = [[0.42, 0.42, 0.64], [0.5, 0.46, 0.7], [0.36, 0.36, 0.58]];
+  for (let k = 0; k < 52; k++) {
+    const side = k % 2 ? 1 : -1, ax = 34 + Math.pow(R(), 0.8) * 260, x = side * ax, f = 1 - ax / 340, y = rnd(-80, 110) * f + side * 14, z = rnd(-70, 70), s = rnd(34, 78) * (0.45 + 0.55 * f);
+    blob(add(C, [x, y, z]), [s * 1.25, s * 0.78, s], ICO2, pick(SC), CLOUD, 0.12, k);
+  }
+  const bolt = (a, b, r0, segs, jit, glowS) => {
+    const pts = [a];
+    for (let i = 1; i < segs; i++) pts.push(add(lerp(a, b, i / segs), [rnd(-jit, jit), rnd(-jit, jit) * 0.3, rnd(-jit, jit) * 0.4]));
+    pts.push(b); tube(pts, pts.map((_, i) => r0 * (1 - (0.6 * i) / segs)), 5, [0.9, 0.95, 1], EMIT, true);
+    if (glowS) for (let i = 1; i < segs; i += 2) glow(pts[i], glowS, [0.6, 0.74, 1], 0.32);
+    return pts;
+  };
+  const main = bolt(add(C, [-12, 330, 0]), add(C, [28, -280, 40]), 5.5, 14, 40, 70);
+  for (let k = 0; k < 6; k++) { const s = main[2 + k * 2], d = [rnd(-1, 1) * 120, rnd(-130, -40), rnd(-30, 30)]; bolt(s, add(s, d), 2.2, 6, 18, 0); }
+  for (let k = 0; k < 5; k++) { const s = add(C, [rnd(-240, 240), rnd(-40, 80), rnd(-50, 50)]); bolt(s, add(s, [rnd(-60, 60), rnd(-120, -60), 0]), 1.6, 5, 14, 30); }
+}
+
+const WORLD_COUNT = I.length;
+
+// ---------------- WebGPU ----------------
+if (!navigator.gpu) fail('WebGPU não está disponível neste navegador.');
+const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+if (!adapter) fail('Nenhum adaptador WebGPU encontrado.');
+const device = await adapter.requestDevice();
+device.addEventListener('uncapturederror', (e) => { console.error(e.error.message); if (CAPTURE) post('error.txt', e.error.message); });
+const ctx = canvas.getContext('webgpu');
+const FMT = navigator.gpu.getPreferredCanvasFormat();
+ctx.configure({ device, format: FMT, alphaMode: 'opaque' });
+
+const COMMON = /* wgsl */ `
+struct U { vp: mat4x4f, ivp: mat4x4f, lvp: mat4x4f, view: mat4x4f, cam: vec4f, sun: vec4f, scr: vec4f, prm: vec4f };
+@group(0) @binding(0) var<uniform> u: U;
+fn hash2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
+fn vnoise(p: vec2f) -> f32 {
+  let i = floor(p); let f = fract(p); let s = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2f(1, 0)), s.x), mix(hash2(i + vec2f(0, 1)), hash2(i + vec2f(1, 1)), s.x), s.y);
+}
+fn hash3(p: vec3f) -> f32 { return fract(sin(dot(p, vec3f(127.1, 311.7, 74.7))) * 43758.5453); }
+fn vn3(p: vec3f) -> f32 {
+  let i = floor(p); let f = fract(p); let s = f * f * (3.0 - 2.0 * f);
+  let a = mix(mix(hash3(i), hash3(i + vec3f(1, 0, 0)), s.x), mix(hash3(i + vec3f(0, 1, 0)), hash3(i + vec3f(1, 1, 0)), s.x), s.y);
+  let b = mix(mix(hash3(i + vec3f(0, 0, 1)), hash3(i + vec3f(1, 0, 1)), s.x), mix(hash3(i + vec3f(0, 1, 1)), hash3(i + vec3f(1, 1, 1)), s.x), s.y);
+  return mix(a, b, s.z);
+}
+// vazio: violeta-escuro, um pouco mais claro "acima"
+fn fogCol(d: vec3f) -> vec3f { return mix(vec3f(0.06, 0.045, 0.13), vec3f(0.1, 0.07, 0.19), smoothstep(-0.5, 0.5, d.y)); }
+fn fogF(dist: f32) -> f32 { return 1.0 - exp(-max(dist - 300.0, 0.0) * 0.0012); }
+fn fogA(dist: f32, d: vec3f) -> f32 { return fogF(dist); }
+`;
+
+const SCENE = COMMON + /* wgsl */ `
+@group(0) @binding(1) var shT: texture_depth_2d;
+@group(0) @binding(2) var shS: sampler_comparison;
+const ORB = vec3f(${ORB.map((v) => v.toFixed(3)).join(', ')});
+struct VI { @location(0) p: vec3f, @location(1) n: vec3f, @location(2) c: vec3f, @location(3) m: f32 };
+struct VO { @builtin(position) pos: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) c: vec3f, @location(3) @interpolate(flat) m: f32 };
+struct PN { p: vec3f, n: vec3f };
+// fração do material: 0 parado; folhagem balança; metal (correntes) ondula pela posição;
+// >0.5 órbita lenta em volta da ala do Ímpeto; o resto flutua como corpo rígido (fase = fração)
+fn anim(p: vec3f, n: vec3f, m: f32) -> PN {
+  let id = floor(m + 0.001); let w = m - id; let t = u.cam.w;
+  if (w < 0.01) { return PN(p, n); }
+  if (id == 1.0) { let ph = p.x * 0.3 + p.z * 0.25 + p.y * 0.2; return PN(p + vec3f(sin(t * 1.1 + ph), sin(t * 1.7 + ph * 1.7) * 0.4, cos(t * 0.9 + ph * 1.3)) * w * 0.35, n); }
+  if (id == 6.0) { return PN(p + vec3f(sin(t * 0.6 + p.x * 0.05 + p.z * 0.04), sin(t * 0.8 + p.x * 0.04 - p.z * 0.05) * 1.4, cos(t * 0.5 + p.z * 0.05)) * w * 1.6, n); }
+  if (w > 0.5) {
+    let a = t * 0.1; let c = cos(a); let s = sin(a); let q = p - ORB;
+    return PN(ORB + vec3f(q.x * c - q.z * s, q.y + sin(t * 0.7 + w * 40.0) * 0.4, q.x * s + q.z * c), vec3f(n.x * c - n.z * s, n.y, n.x * s + n.z * c));
+  }
+  return PN(p + vec3f(sin(t * 0.37 + w * 53.0) * 0.45, sin(t * 0.55 + w * 31.0) * 1.0, cos(t * 0.31 + w * 17.0) * 0.45), n);
+}
+@vertex fn vs(v: VI) -> VO {
+  var o: VO; let a = anim(v.p, v.n, v.m);
+  o.pos = u.vp * vec4f(a.p, 1.0); o.wp = a.p; o.n = a.n; o.c = v.c; o.m = v.m; return o;
+}
+@vertex fn vsShadow(v: VI) -> @builtin(position) vec4f { return u.lvp * vec4f(anim(v.p, v.n, v.m).p, 1.0); }
+fn shadow(wp: vec3f, n: vec3f) -> f32 {
+  let lp = u.lvp * vec4f(wp + n * 0.18, 1.0);
+  let uv = vec2f(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || lp.z > 1.0) { return 1.0; }
+  let tx = 1.0 / 4096.0; let z = lp.z - 0.0003;
+  var s = 0.0;
+  for (var x = -1; x <= 1; x++) { for (var y = -1; y <= 1; y++) { s += textureSampleCompareLevel(shT, shS, uv + vec2f(f32(x), f32(y)) * tx, z); } }
+  return smoothstep(0.32, 0.68, s / 9.0);
+}
+// musgo do tempo: quase sempre nas faces de cima, em manchas nas laterais
+fn mossAmt(mv: f32, N: vec3f, fw: f32) -> f32 { return smoothstep(0.86 - fw, 0.86 + fw, mv + smoothstep(0.3, 0.75, N.y) * 0.3); }
+fn mossCol(wp: vec3f) -> vec3f { return select(vec3f(0.3, 0.5, 0.33), vec3f(0.38, 0.58, 0.36), vnoise(wp.xz * 0.9 + wp.y) > 0.5); }
+struct FO { @location(0) c: vec4f, @location(1) n: vec4f };
+@fragment fn fs(i: VO) -> FO {
+  let id = floor(i.m + 0.001); let V = normalize(u.cam.xyz - i.wp);
+  var N = normalize(i.n);
+  if (id == 1.0 && dot(N, V) < 0.0) { N = -N; }
+  let fwL = max(fwidth(dot(N, u.sun.xyz)), 0.0005);
+  let fwV = max(fwidth(dot(N, V)), 0.0005); let fwP = max(length(fwidth(i.wp)), 0.0001);
+  // ruídos de musgo e desgaste calculados aqui (fora dos ramos) para medir a borda com fwidth: borda dura, sem borrão
+  let mvA = vnoise(i.wp.xz * 0.5 + vec2f(i.wp.y * 0.3, 0.0)) * 0.6 + vnoise(i.wp.xz * 1.7 + vec2f(0.0, i.wp.y * 0.9)) * 0.4; let fwA = max(fwidth(mvA), 0.0004);
+  let mvF = vnoise(i.wp.xz * 0.11) * 0.6 + vnoise(i.wp.xz * 0.45) * 0.4; let fwF = max(fwidth(mvF), 0.0004);
+  let pvO = vn3(i.wp * 0.35); let fwO = max(fwidth(pvO), 0.0004);
+  var o: FO; o.n = vec4f(N, id);
+  if (id == 2.0) { o.c = vec4f(i.c, 1.0); return o; }
+  let L = u.sun.xyz; let ndl = dot(N, L);
+  let dist = length(u.cam.xyz - i.wp);
+  var lit = min(smoothstep(-fwL, fwL, ndl), shadow(i.wp, N));
+  let sat = max(i.c.r, max(i.c.g, i.c.b)) - min(i.c.r, min(i.c.g, i.c.b));
+  var litC = i.c; var shC = i.c * mix(vec3f(0.36, 0.36, 0.68), vec3f(0.48, 0.4, 0.68), smoothstep(0.2, 0.5, sat));
+  var rimC = vec3f(0.62, 0.72, 1.0) * 0.34; var rimT = 0.7; var spec = 0.0;
+  if (id == 3.0) { // piso: lajes de tamanhos variados, rachadas, algumas faltando; musgo nas juntas
+    let q = i.wp.xz * 0.5; let row = floor(q.y); let hr = hash2(vec2f(row, 7.0)); let tw = 0.8 + hr * 0.8;
+    let xq = (q.x + hr * 5.0) / tw; let cell = vec2f(floor(xq), row); let f = vec2f(fract(xq), fract(q.y));
+    let fq = fwP * 0.5;
+    let ed = min(min(f.x, 1.0 - f.x) * tw, min(f.y, 1.0 - f.y));
+    let grout = 1.0 - smoothstep(0.04 - fq, 0.04 + fq, ed);
+    let h = hash2(cell + 3.1);
+    var tc = i.c * (0.86 + 0.16 * h);
+    tc = mix(tc, tc * vec3f(0.9, 0.9, 0.97), step(0.5, hash2(cell + 9.7)));
+    let miss = step(hash2(cell + 1.3), 0.05);
+    litC = mix(tc, tc * 0.55, grout * (1.0 - smoothstep(50.0, 140.0, dist)));
+    litC = mix(litC, vec3f(0.26, 0.22, 0.27), miss);
+    let mo = smoothstep(0.74 - fwF, 0.74 + fwF, mvF + miss * 0.3) + grout * step(0.62, mvF);
+    litC = mix(litC, mossCol(i.wp), clamp(mo, 0.0, 1.0));
+    shC = litC * vec3f(0.42, 0.42, 0.72);
+  } else if (id == 4.0) { // rocha das ilhas em faixas
+    let side = 1.0 - smoothstep(0.72, 0.9, abs(N.y));
+    let ph = i.wp.y * 0.16 + vnoise(i.wp.xz * 0.06) * 1.6;
+    let band = step(0.62, fract(ph));
+    let ln = 1.0 - smoothstep(0.0, 0.04, abs(fract(ph) - 0.62));
+    litC = mix(i.c, i.c * vec3f(0.86, 0.8, 0.88), band * side);
+    litC = mix(litC, litC * 0.64, ln * side * 0.8 * (1.0 - smoothstep(80.0, 240.0, dist)));
+    shC = litC * vec3f(0.46, 0.42, 0.7);
+  } else if (id == 5.0) { // cantaria: blocos grandes, juntas e musgo
+    var uv: vec2f;
+    if (abs(N.y) > 0.7) { uv = i.wp.xz; } else { let tg = normalize(vec2f(-N.z, N.x)); uv = vec2f(dot(i.wp.xz, tg), i.wp.y); }
+    let row = floor(uv.y / 0.9); let bx = (uv.x + row * 0.9) / 1.8;
+    let fu = fract(bx); let fv = fract(uv.y / 0.9);
+    let mortar = max(1.0 - smoothstep(0.02, 0.05, min(fu, 1.0 - fu)), 1.0 - smoothstep(0.03, 0.08, min(fv, 1.0 - fv)));
+    litC = i.c * (0.86 + 0.2 * hash2(vec2f(floor(bx), row)));
+    litC = mix(litC, i.c * 0.55, mortar * (1.0 - smoothstep(40.0, 120.0, dist)));
+    litC = mix(litC, mossCol(i.wp), mossAmt(mvA, N, fwA));
+    shC = litC * vec3f(0.46, 0.44, 0.72);
+  } else if (id == 6.0) {
+    spec = 1.0; rimC = vec3f(1.0, 0.95, 0.85) * 0.3; rimT = 0.62; shC = i.c * vec3f(0.4, 0.4, 0.64);
+  } else if (id == 7.0) { // madeira das estantes: veio vertical
+    let tg = normalize(vec2f(-N.z, N.x) + vec2f(0.0001, 0.0));
+    let along = dot(i.wp.xz, tg) * 3.0 + i.wp.y * 0.4;
+    let gr = step(0.72, vnoise(vec2f(along, i.wp.y * 0.6)));
+    litC = i.c * (0.92 + 0.1 * gr);
+    shC = litC * vec3f(0.5, 0.44, 0.7);
+  } else if (id == 8.0) { // nuvens de tempestade: três tons duros
+    let l = dot(N, L);
+    litC = mix(i.c * 0.66, i.c, smoothstep(0.35, 0.39, l));
+    shC = i.c * 0.36; lit = smoothstep(-0.03, 0.03, l);
+    rimC = vec3f(0.7, 0.8, 1.0) * 0.4; rimT = 0.6;
+  } else if (id == 9.0) { // pedra antiga: manchas de desgaste em blocos irregulares e musgo
+    litC = i.c * mix(1.0, 0.94, smoothstep(0.6 - fwO, 0.6 + fwO, pvO));
+    litC = mix(litC, mossCol(i.wp), mossAmt(mvA, N, fwA));
+    shC = litC * vec3f(0.44, 0.42, 0.7);
+  } else if (id == 1.0) {
+    shC = i.c * vec3f(0.5, 0.5, 0.76); rimC = vec3f(0.85, 1.0, 0.8) * 0.25;
+  }
+  var c = mix(shC, litC, lit);
+  if (id != 8.0) { let bo = step(N.y, -0.42) * 0.42; c = mix(c, litC * vec3f(0.5, 0.56, 0.96), bo * (1.0 - lit)); } // luz fria da nebulosa por baixo
+  if (spec > 0.0) { let h = normalize(L + V); c += vec3f(1.0, 0.96, 0.88) * step(0.965, dot(N, h)) * lit * 0.5 * spec; }
+  let rim = smoothstep(rimT - fwV, rimT + fwV, 1.0 - max(dot(N, V), 0.0));
+  c += rimC * rim * (0.3 + 0.7 * lit);
+  o.c = vec4f(c, 1.0); return o;
+}
+`;
+
+const COMP = COMMON + /* wgsl */ `
+@group(0) @binding(1) var colT: texture_2d<f32>;
+@group(0) @binding(2) var nrmT: texture_2d<f32>;
+@group(0) @binding(3) var depT: texture_depth_2d;
+@vertex fn vsFull(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+}
+fn ld(p: vec2i) -> f32 { return textureLoad(depT, clamp(p, vec2i(0), vec2i(textureDimensions(depT)) - 1), 0); }
+fn ln(p: vec2i) -> vec4f { return textureLoad(nrmT, clamp(p, vec2i(0), vec2i(textureDimensions(nrmT)) - 1), 0); }
+fn linZ(d: f32) -> f32 { let n = u.prm.x; let f = u.prm.y; return n * f / (f - d * (f - n)); }
+// nebulosa em degraus de cor com contorno de tinta
+fn neb(d: vec3f, off: vec3f, c1: vec3f, c2: vec3f, c3: vec3f, base: vec3f) -> vec3f {
+  let m = vn3(d * 1.3 + off);
+  let n = vn3(d * 3.1 + off * 2.0) * 0.55 + vn3(d * 7.3) * 0.3 + vn3(d * 16.0 + off) * 0.15;
+  let v = n * 0.62 + m * 0.62;
+  let fw = max(fwidth(v), 0.002);
+  var c = base;
+  c = mix(c, c1, smoothstep(0.7 - fw, 0.7 + fw, v));
+  c = mix(c, c2, smoothstep(0.8 - fw, 0.8 + fw, v));
+  c = mix(c, c3, smoothstep(0.88 - fw, 0.88 + fw, v));
+  let edge = 1.0 - smoothstep(fw * 0.6, fw * 2.2, abs(v - 0.7));
+  return mix(c, vec3f(0.02, 0.01, 0.05), edge * 0.6);
+}
+fn sky(d: vec3f) -> vec3f {
+  var c = mix(vec3f(0.025, 0.02, 0.07), vec3f(0.05, 0.035, 0.11), smoothstep(-0.6, 0.6, d.y));
+  let bn = normalize(vec3f(0.3, 0.85, -0.42)); let bd = dot(d, bn);
+  let band = exp(-bd * bd * 10.0) * (0.6 + 0.4 * vn3(d * 6.0));
+  c += vec3f(0.07, 0.05, 0.13) * band;
+  c = neb(d, vec3f(3.1, 1.7, 5.2), vec3f(0.08, 0.04, 0.13), vec3f(0.15, 0.07, 0.22), vec3f(0.32, 0.16, 0.38), c);
+  c = neb(d, vec3f(-7.3, 4.4, 1.9), vec3f(0.05, 0.05, 0.11), vec3f(0.08, 0.1, 0.18), vec3f(0.19, 0.23, 0.33), c);
+  // estrelas: pontos duros por face de cubo (sem costura), algumas com cruz de brilho
+  let a = abs(d);
+  var uv = d.xy / a.z; var fid = 4.0 + sign(d.z);
+  if (a.x >= a.y && a.x >= a.z) { uv = d.yz / a.x; fid = sign(d.x); } else if (a.y >= a.z) { uv = d.xz / a.y; fid = 2.0 + sign(d.y); }
+  let su = uv * 70.0 + vec2f(fid * 37.0, fid * 11.0);
+  let fws = min(length(fwidth(su)), 0.2);
+  let cell = floor(su); let h = hash2(cell);
+  let q = fract(su) - (vec2f(hash2(cell + 1.7), hash2(cell + 5.3)) * 0.6 + 0.2);
+  let big = step(0.982, h);
+  let sz = select(0.05 + 0.05 * fract(h * 13.0), 0.12, big > 0.5);
+  let tw = 0.65 + 0.35 * sin(u.cam.w * 2.3 + h * 60.0);
+  var st = (1.0 - smoothstep(sz - fws, sz + fws, length(q))) * step(0.8 - band * 0.25, h);
+  let crs = max((1.0 - smoothstep(0.0, fws * 1.2 + 0.01, abs(q.x))) * (1.0 - smoothstep(0.0, 0.4, abs(q.y))), (1.0 - smoothstep(0.0, fws * 1.2 + 0.01, abs(q.y))) * (1.0 - smoothstep(0.0, 0.4, abs(q.x))));
+  st = max(st, crs * big * 0.85) * tw;
+  let scol = select(select(vec3f(1.0, 1.0, 0.96), vec3f(1.0, 0.86, 0.62), fract(h * 31.0) > 0.6), vec3f(0.7, 0.86, 1.0), fract(h * 31.0) > 0.85);
+  return mix(c, scol, clamp(st, 0.0, 1.0));
+}
+@fragment fn fsComp(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+  let p = vec2i(fp.xy);
+  let d = ld(p);
+  let ndc = vec2f(fp.x * u.scr.z * 2.0 - 1.0, 1.0 - fp.y * u.scr.w * 2.0);
+  let h4 = u.ivp * vec4f(ndc, d, 1.0);
+  let wp = h4.xyz / h4.w; let ro = u.cam.xyz; let dir = normalize(wp - ro);
+  var c: vec3f;
+  let skyC = sky(dir);
+  if (d >= 1.0) { c = skyC; } else {
+    c = textureLoad(colT, p, 0).rgb;
+    let n0 = ln(p);
+    let k = i32(max(1.0, round(u.scr.y / 1000.0)));
+    var o = array<vec2i, 4>(vec2i(k, 0), vec2i(-k, 0), vec2i(0, k), vec2i(0, -k));
+    var iz: array<f32, 4>;
+    let z0 = 1.0 / linZ(d);
+    var ne = 0.0; var me = 0.0;
+    for (var j = 0; j < 4; j++) {
+      iz[j] = 1.0 / linZ(ld(p + o[j]));
+      let nn = ln(p + o[j]);
+      ne = max(ne, 1.0 - dot(n0.xyz, nn.xyz));
+      me = max(me, select(0.0, 1.0, abs(nn.w - n0.w) > 0.5));
+    }
+    let lap = (abs(iz[0] + iz[1] - 2.0 * z0) + abs(iz[2] + iz[3] - 2.0 * z0)) / z0;
+    var e = max(smoothstep(0.035, 0.09, lap), smoothstep(0.32, 0.55, ne));
+    e = max(e, me * 0.85);
+    if (abs(n0.w - 2.0) < 0.5) { e *= 0.3; }
+    if (abs(n0.w - 8.0) < 0.5) { e = max(smoothstep(0.05, 0.12, lap), me * 0.85) * 0.65; }
+    let dist = length(wp - ro);
+    e *= mix(1.0, 0.7, smoothstep(140.0, 500.0, dist));
+    let fa = fogA(dist, dir);
+    e *= 1.0 - smoothstep(0.6, 0.9, fa);
+    let ink = c * vec3f(0.22, 0.18, 0.3) + vec3f(0.03, 0.02, 0.05);
+    c = mix(c, ink, e);
+    c = mix(c, fogCol(dir), fa);
+  }
+  let l = dot(c, vec3f(0.299, 0.587, 0.114));
+  c = mix(vec3f(l), c, 1.1);
+  let uv = fp.xy * u.scr.zw;
+  c *= 1.0 - 0.16 * pow(length((uv - 0.5) * vec2f(1.0, 0.9)) * 1.35, 2.6);
+  return vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);
+}
+`;
+
+const FX = COMMON + /* wgsl */ `
+struct GO { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) col: vec4f, @location(2) @interpolate(flat) kind: f32, @location(3) wp: vec3f };
+fn corner(vi: u32) -> vec2f { var q = array<vec2f, 6>(vec2f(-1, -1), vec2f(1, -1), vec2f(1, 1), vec2f(-1, -1), vec2f(1, 1), vec2f(-1, 1)); return q[vi]; }
+fn rightV() -> vec3f { return vec3f(u.view[0][0], u.view[1][0], u.view[2][0]); }
+fn upV() -> vec3f { return vec3f(u.view[0][1], u.view[1][1], u.view[2][1]); }
+@vertex fn vsGlow(@builtin(vertex_index) vi: u32, @location(0) ps: vec4f, @location(1) col: vec4f) -> GO {
+  let c = corner(vi);
+  let toCam = normalize(u.cam.xyz - ps.xyz);
+  let wp = ps.xyz + toCam * ps.w * 0.4 + (rightV() * c.x + upV() * c.y) * ps.w;
+  var o: GO; o.pos = u.vp * vec4f(wp, 1.0); o.uv = c; o.wp = wp;
+  let d = length(ps.xyz - u.cam.xyz);
+  let fd = select(smoothstep(220.0, 720.0, d), smoothstep(900.0, 1600.0, d), ps.w > 20.0);
+  let a = col.a * (1.0 - fd) * select(smoothstep(2.0, 12.0, d), smoothstep(80.0, 260.0, d), ps.w > 20.0);
+  o.col = vec4f(col.rgb * a, 1.0); o.kind = 0.0; return o;
+}
+@fragment fn fsGlow(i: GO) -> @location(0) vec4f {
+  let r = length(i.uv); let g = pow(max(1.0 - r, 0.0), 2.4);
+  return vec4f(i.col.rgb * g, 0.0);
+}
+// partículas: grãos de éter nas seis cores piscando à deriva, e folhas de papel soltas girando
+@vertex fn vsMote(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> GO {
+  let f = f32(ii);
+  let h = vec3f(fract(sin(f * 12.9898) * 43758.5453), fract(sin(f * 78.233) * 12543.123), fract(sin(f * 39.425) * 24634.633));
+  let box = vec3f(60.0, 40.0, 60.0); let t = u.cam.w;
+  let paper = false;
+  var p = h * box + vec3f(sin(t * 0.21 + f * 1.3), sin(t * 0.27 + f) * 0.8, cos(t * 0.19 + f * 0.7)) * 3.0;
+  p.y += t * 0.4 * (h.z - 0.5);
+  let rel = p - u.cam.xyz + box * 0.5;
+  let wpos = u.cam.xyz + rel - box * floor(rel / box) - box * 0.5;
+  var c = corner(vi);
+  var kind = 0.0; var size = 0.05 + h.z * 0.06;
+  var pal = array<vec3f, 6>(vec3f(0.62, 0.62, 1.0), vec3f(0.5, 0.95, 1.0), vec3f(1.0, 0.68, 0.42), vec3f(0.6, 1.0, 0.62), vec3f(1.0, 0.94, 0.62), vec3f(0.9, 0.7, 1.0));
+  var col = vec4f(pal[u32(fract(h.y * 17.0) * 5.99)], 0.9 * smoothstep(0.3, 0.8, sin(t * 1.6 + f * 7.0) * 0.5 + 0.5));
+  if (paper) { kind = 1.0; size = 0.2 + h.z * 0.16; col = vec4f(0.84, 0.8, 0.72, 1.0); let a = t * 0.6 + f; c = vec2f(c.x * cos(a) - c.y * sin(a), c.x * sin(a) + c.y * cos(a)); }
+  let wp = wpos + (rightV() * c.x + upV() * c.y) * size;
+  var o: GO; o.pos = u.vp * vec4f(wp, 1.0); o.uv = corner(vi); o.wp = wp;
+  let d = length(wpos - u.cam.xyz);
+  col.a *= smoothstep(3.0, 7.0, d) * (1.0 - smoothstep(24.0, 30.0, d));
+  o.col = col; o.kind = kind; return o;
+}
+@fragment fn fsMote(i: GO) -> @location(0) vec4f {
+  if (i.col.a < 0.02) { discard; }
+  if (i.kind > 0.5) {
+    if (abs(i.uv.y) > 0.72) { discard; }
+    let k = select(0.8, 1.0, i.uv.x > 0.0);
+    return vec4f(i.col.rgb * k * i.col.a, i.col.a);
+  }
+  let r = length(i.uv); let a = (smoothstep(1.0, 0.85, r) * 0.45 + smoothstep(0.45, 0.35, r) * 0.55) * i.col.a; if (a < 0.01) { discard; }
+  return vec4f(mix(i.col.rgb, vec3f(1.0, 1.0, 0.9), step(r, 0.4)) * a, a * 0.4);
+}
+@vertex fn vsSmoke(@builtin(vertex_index) vi: u32, @location(0) e: vec4f) -> GO {
+  var o: GO; o.pos = vec4f(0.0, 0.0, 2.0, 1.0) + u.vp[0] * 0.0; o.uv = vec2f(0.0); o.col = vec4f(0.0); o.kind = 0.0; o.wp = e.xyz; return o;
+}
+@fragment fn fsSmoke(i: GO) -> @location(0) vec4f { if (i.kind >= 0.0) { discard; } return vec4f(0.0); }
+`;
+
+const AA = /* wgsl */ `
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var smp: sampler;
+@vertex fn vsFull(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+}
+fn S(uv: vec2f) -> vec3f { return textureSampleLevel(src, smp, uv, 0.0).rgb; }
+@fragment fn fsAA(@builtin(position) fp: vec4f) -> @location(0) vec4f {
+  let px = 1.0 / vec2f(textureDimensions(src)); let uv = fp.xy * px; let LW = vec3f(0.299, 0.587, 0.114);
+  let cM = S(uv); let lM = dot(cM, LW);
+  let lNW = dot(S(uv + vec2f(-1.0, -1.0) * px), LW); let lNE = dot(S(uv + vec2f(1.0, -1.0) * px), LW);
+  let lSW = dot(S(uv + vec2f(-1.0, 1.0) * px), LW); let lSE = dot(S(uv + vec2f(1.0, 1.0) * px), LW);
+  let lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))); let lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  if (lMax - lMin < max(0.04, lMax * 0.125)) { return vec4f(cM, 1.0); }
+  var dir = vec2f(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+  let red = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+  dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), vec2f(-8.0), vec2f(8.0)) * px;
+  let a = 0.5 * (S(uv + dir * (1.0 / 3.0 - 0.5)) + S(uv + dir * (2.0 / 3.0 - 0.5)));
+  let b = a * 0.5 + 0.25 * (S(uv - dir * 0.5) + S(uv + dir * 0.5));
+  let lB = dot(b, LW);
+  if (lB < lMin || lB > lMax) { return vec4f(a, 1.0); }
+  return vec4f(b, 1.0);
+}
+`;
+function shaderModule(code, label) {
+  const m = device.createShaderModule({ code, label });
+  m.getCompilationInfo().then((info) => { for (const msg of info.messages) if (msg.type === 'error') { const s = `${label}:${msg.lineNum}:${msg.linePos} ${msg.message}`; console.error(s); if (CAPTURE) post('error.txt', s); } });
+  return m;
+}
+const mScene = shaderModule(SCENE, 'scene'), mComp = shaderModule(COMP, 'comp'), mFx = shaderModule(FX, 'fx'), mAA = shaderModule(AA, 'aa');
+const pAA = device.createRenderPipeline({ layout: 'auto', vertex: { module: mAA, entryPoint: 'vsFull' }, fragment: { module: mAA, entryPoint: 'fsAA', targets: [{ format: FMT }] }, primitive: { topology: 'triangle-list' } });
+const aaSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+const mkBuf = (data, usage) => { const b = device.createBuffer({ size: Math.max(64, data.byteLength), usage: usage | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, data); return b; };
+const vbuf = mkBuf(new Float32Array(V), GPUBufferUsage.VERTEX), ibuf = mkBuf(new Uint32Array(I), GPUBufferUsage.INDEX);
+const gbuf = mkBuf(new Float32Array(GLOW), GPUBufferUsage.VERTEX);
+const sbuf = mkBuf(new Float32Array(SMOKE), GPUBufferUsage.VERTEX), NSMOKE = SMOKE.length / 4;
+const ubuf = device.createBuffer({ size: 320, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+
+const VL = [{ arrayStride: 40, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'float32x3' }, { shaderLocation: 3, offset: 36, format: 'float32' }] }];
+const SH = 4096;
+const shadowTex = device.createTexture({ size: [SH, SH], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+const GB = [{ format: 'rgba8unorm' }, { format: 'rgba16float' }], DEP = { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' };
+const pShadow = device.createRenderPipeline({ layout: 'auto', vertex: { module: mScene, entryPoint: 'vsShadow', buffers: VL }, primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less', depthBias: 3, depthBiasSlopeScale: 2.5 } });
+const pScene = device.createRenderPipeline({ layout: 'auto', vertex: { module: mScene, entryPoint: 'vs', buffers: VL }, fragment: { module: mScene, entryPoint: 'fs', targets: GB }, primitive: { topology: 'triangle-list', cullMode: 'none' }, depthStencil: DEP });
+const pComp = device.createRenderPipeline({ layout: 'auto', vertex: { module: mComp, entryPoint: 'vsFull' }, fragment: { module: mComp, entryPoint: 'fsComp', targets: [{ format: FMT }] }, primitive: { topology: 'triangle-list' } });
+const ADD = { color: { srcFactor: 'one', dstFactor: 'one' }, alpha: { srcFactor: 'one', dstFactor: 'one' } };
+const PRE = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
+const fxDepth = { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'less' };
+const pGlow = device.createRenderPipeline({
+  layout: 'auto', vertex: { module: mFx, entryPoint: 'vsGlow', buffers: [{ arrayStride: 32, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'float32x4' }] }] },
+  fragment: { module: mFx, entryPoint: 'fsGlow', targets: [{ format: FMT, blend: ADD }] }, primitive: { topology: 'triangle-list' }, depthStencil: fxDepth,
+});
+const pMote = device.createRenderPipeline({ layout: 'auto', vertex: { module: mFx, entryPoint: 'vsMote' }, fragment: { module: mFx, entryPoint: 'fsMote', targets: [{ format: FMT, blend: PRE }] }, primitive: { topology: 'triangle-list' }, depthStencil: fxDepth });
+const pSmoke = device.createRenderPipeline({
+  layout: 'auto', vertex: { module: mFx, entryPoint: 'vsSmoke', buffers: [{ arrayStride: 16, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }] }] },
+  fragment: { module: mFx, entryPoint: 'fsSmoke', targets: [{ format: FMT, blend: PRE }] }, primitive: { topology: 'triangle-list' }, depthStencil: fxDepth,
+});
+const shSampler = device.createSampler({ compare: 'less', magFilter: 'linear', minFilter: 'linear' });
+const ub = { binding: 0, resource: { buffer: ubuf } };
+const bgShadow = device.createBindGroup({ layout: pShadow.getBindGroupLayout(0), entries: [ub] });
+const bgScene = device.createBindGroup({ layout: pScene.getBindGroupLayout(0), entries: [ub, { binding: 1, resource: shadowTex.createView() }, { binding: 2, resource: shSampler }] });
+const bgGlow = device.createBindGroup({ layout: pGlow.getBindGroupLayout(0), entries: [ub] });
+const bgSmoke = device.createBindGroup({ layout: pSmoke.getBindGroupLayout(0), entries: [ub] });
+const bgMote = device.createBindGroup({ layout: pMote.getBindGroupLayout(0), entries: [ub] });
+
+let RT = null;
+function targets(w, h) {
+  if (RT && RT.w === w && RT.h === h) return;
+  RT?.tex.forEach((t) => t.destroy());
+  const mk = (format) => device.createTexture({ size: [w, h], format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  const col = mk('rgba8unorm'), nrm = mk('rgba16float'), dep = mk('depth32float'), aa = mk(FMT);
+  RT = { w, h, tex: [col, nrm, dep, aa], col: col.createView(), nrm: nrm.createView(), dep: dep.createView(), aa: aa.createView() };
+  RT.bgAA = device.createBindGroup({ layout: pAA.getBindGroupLayout(0), entries: [{ binding: 0, resource: RT.aa }, { binding: 1, resource: aaSampler }] });
+  RT.bgComp = device.createBindGroup({ layout: pComp.getBindGroupLayout(0), entries: [ub, { binding: 1, resource: RT.col }, { binding: 2, resource: RT.nrm }, { binding: 3, resource: RT.dep }] });
+}
+
+// ---------------- câmera ----------------
+const SUN = norm([0.4, 0.75, 0.6]);
+const NEAR = 0.3, FAR = 4000;
+const view = { eye: [0, 0, 0], target: [0, 0, 0], fov: 60 };
+const setView = (p) => { view.eye = [...p.eye]; view.target = [...p.target]; view.fov = p.fov; };
+setView(PRESETS[0]);
+
+function frameData(t, w, h) {
+  const vw = lookAt(view.eye, view.target, [0, 1, 0]);
+  const vp = mul4(perspective((view.fov * Math.PI) / 180, w / h, NEAR, FAR), vw);
+  const lc = [0, -10, 0], le = add(lc, scl(SUN, 600));
+  const lvp = mul4(ortho(-250, 250, -250, 250, 200, 1100), lookAt(le, lc, [0, 1, 0]));
+  const U = new Float32Array(80);
+  U.set(vp, 0); U.set(inv4(vp), 16); U.set(lvp, 32); U.set(vw, 48);
+  U.set([...view.eye, t], 64); U.set([...SUN, 0], 68); U.set([w, h, 1 / w, 1 / h], 72); U.set([NEAR, FAR, 0, 0], 76);
+  device.queue.writeBuffer(ubuf, 0, U);
+}
+function render(t, doShadow = true) {
+  const w = canvas.width, h = canvas.height;
+  targets(w, h); frameData(t, w, h);
+  const enc = device.createCommandEncoder();
+  let p;
+  if (doShadow) {
+    p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowTex.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
+    p.setPipeline(pShadow); p.setBindGroup(0, bgShadow); p.setVertexBuffer(0, vbuf); p.setIndexBuffer(ibuf, 'uint32'); p.drawIndexed(WORLD_COUNT); p.end();
+  }
+  p = enc.beginRenderPass({
+    colorAttachments: [{ view: RT.col, clearValue: [0, 0, 0, 1], loadOp: 'clear', storeOp: 'store' }, { view: RT.nrm, clearValue: [0, 0, 0, -1], loadOp: 'clear', storeOp: 'store' }],
+    depthStencilAttachment: { view: RT.dep, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+  });
+  p.setPipeline(pScene); p.setBindGroup(0, bgScene); p.setVertexBuffer(0, vbuf); p.setIndexBuffer(ibuf, 'uint32'); p.drawIndexed(I.length); p.end();
+  const out = RT.aa;
+  p = enc.beginRenderPass({ colorAttachments: [{ view: out, loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
+  p.setPipeline(pComp); p.setBindGroup(0, RT.bgComp); p.draw(3); p.end();
+  p = enc.beginRenderPass({ colorAttachments: [{ view: out, loadOp: 'load', storeOp: 'store' }], depthStencilAttachment: { view: RT.dep, depthLoadOp: 'load', depthStoreOp: 'store' } });
+  p.setPipeline(pGlow); p.setBindGroup(0, bgGlow); p.setVertexBuffer(0, gbuf); p.draw(6, GLOW.length / 8);
+  p.setPipeline(pSmoke); p.setBindGroup(0, bgSmoke); p.setVertexBuffer(0, sbuf); p.draw(6, NSMOKE);
+  p.setPipeline(pMote); p.setBindGroup(0, bgMote); p.draw(6, 700); p.end();
+  p = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
+  p.setPipeline(pAA); p.setBindGroup(0, RT.bgAA); p.draw(3); p.end();
+  device.queue.submit([enc.finish()]);
+}
+
+const orbitView = (i, N) => setView(orbitPose(i, N));
+
+// ---------------- captura (prints + órbita 360) ----------------
+if (CAPTURE) {
+  const W = +(Q.get('w') || 1600), H = +(Q.get('h') || 900);
+  canvas.width = W; canvas.height = H; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  document.getElementById('hud').style.display = 'none';
+  await device.queue.onSubmittedWorkDone();
+  if (CAPTURE === 'shots') for (let k = 0; k < PRESETS.length; k++) { setView(PRESETS[k]); render(10 + k * 2.5); await post(`shot_${k + 1}.png`, canvas.toDataURL('image/png')); }
+  if (CAPTURE === 'orbit') { const N = +(Q.get('n') || 72); for (let i = 0; i < N; i++) { orbitView(i, N); render(20 + i * 0.3); await post(`orbit_${String(i).padStart(3, '0')}.jpg`, canvas.toDataURL('image/jpeg', 0.9)); } }
+  if (CAPTURE === 'bench') {
+    setView(PRESETS[0]); render(0); await device.queue.onSubmittedWorkDone();
+    const res = [];
+    for (const k of [0, 1, 4, 5]) { setView(PRESETS[k]); const t0 = performance.now(); for (let i = 0; i < 40; i++) { render(i * 0.016); await device.queue.onSubmittedWorkDone(); } res.push(((performance.now() - t0) / 40).toFixed(2)); }
+    await post('bench.txt', `${adapter.info?.vendor} ${adapter.info?.architecture} ms/frame(1600x900): ${res.join(' ')}`);
+  }
+  await post('done.txt', `ok verts=${V.length / 10} tris=${I.length / 3} glows=${GLOW.length / 8} fumaça=${NSMOKE}`);
+} else {
+  // ---------------- interação ----------------
+  let tour = true, tourK = 0, tourT0 = 0, anim = null;
+  // ?cine: só o passeio de câmera, sem HUD (usado pela contagem em /elysium/). ?k=N escolhe a primeira tomada.
+  const CINE = Q.has('cine'); if (CINE) { document.getElementById('hud').style.display = 'none'; tourK = (+Q.get('k') || 0) % PRESETS.length; }
+  const ease = (x) => x * x * (3 - 2 * x);
+  const goTo = (k, now) => { anim = { from: { eye: [...view.eye], target: [...view.target], fov: view.fov }, to: PRESETS[k], t0: now, dur: CINE ? 4.5 : 2.4 }; };
+  const keys = new Set();
+  let drag = null;
+  const stopTour = () => { tour = false; anim = null; };
+  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); stopTour(); });
+  canvas.addEventListener('pointerup', () => (drag = null));
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = (e.clientX - drag.x) * 0.005, dy = (e.clientY - drag.y) * 0.005; drag = { x: e.clientX, y: e.clientY };
+    const o = sub(view.eye, view.target), r = len(o); let yaw = Math.atan2(o[0], o[2]), pit = Math.asin(clamp(o[1] / r, -1, 1));
+    yaw -= dx; pit = clamp(pit + dy, -1.45, 1.45);
+    view.eye = add(view.target, [Math.sin(yaw) * Math.cos(pit) * r, Math.sin(pit) * r, Math.cos(yaw) * Math.cos(pit) * r]);
+  });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); stopTour(); const o = sub(view.eye, view.target), r = clamp(len(o) * Math.exp(e.deltaY * 0.001), 3, 900); view.eye = add(view.target, scl(norm(o), r)); }, { passive: false });
+  addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (k >= '1' && k <= '6') { tour = false; goTo(+k - 1, performance.now() / 1000); return; }
+    if (k === 't') { tour = !tour; tourT0 = 0; return; }
+    if (k === 'h') { const hd = document.getElementById('hud'); hd.style.display = hd.style.display === 'none' ? '' : 'none'; return; }
+    keys.add(k); if ('wasdqe'.includes(k)) stopTour();
+  });
+  addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  const resize = () => { const d = Math.min(devicePixelRatio || 1, 1.5); canvas.width = Math.round(canvas.clientWidth * d); canvas.height = Math.round(canvas.clientHeight * d); };
+  addEventListener('resize', resize); resize();
+  const fpsEl = document.getElementById('fps'); let last = performance.now() / 1000, fN = 0, fT = 0, frameN = 0;
+  const loop = () => {
+    const now = performance.now() / 1000, dt = Math.min(now - last, 0.1); last = now;
+    if (tour) {
+      if (!tourT0 || now - tourT0 > (CINE ? 8 : 9)) { tourT0 = now; goTo(tourK, now); tourK = (tourK + 1) % PRESETS.length; }
+      else if (!anim) { const o = sub(view.eye, view.target), a = dt * 0.03, c = Math.cos(a), s = Math.sin(a); view.eye = add(view.target, [o[0] * c - o[2] * s, o[1], o[0] * s + o[2] * c]); }
+    }
+    if (anim) {
+      const k = ease(clamp((now - anim.t0) / anim.dur, 0, 1));
+      view.eye = lerp(anim.from.eye, anim.to.eye, k); view.target = lerp(anim.from.target, anim.to.target, k); view.fov = anim.from.fov + (anim.to.fov - anim.from.fov) * k;
+      if (k >= 1) anim = null;
+    }
+    if (keys.size) {
+      const f = norm(sub(view.target, view.eye)), r = norm([-f[2], 0, f[0]]), sp = 30 * dt * (keys.has('shift') ? 3 : 1);
+      let m = [0, 0, 0];
+      if (keys.has('w')) m = add(m, f); if (keys.has('s')) m = sub(m, f); if (keys.has('d')) m = add(m, r); if (keys.has('a')) m = sub(m, r);
+      if (keys.has('e')) m[1] += 1; if (keys.has('q')) m[1] -= 1;
+      m = scl(m, sp); view.eye = add(view.eye, m); view.target = add(view.target, m);
+    }
+    // limites do mapa: não se perder no vazio
+    const hr = Math.hypot(view.eye[0], view.eye[2]);
+    if (hr > 900) { const k = 900 / hr, d = [view.eye[0] * (k - 1), 0, view.eye[2] * (k - 1)]; view.eye = add(view.eye, d); view.target = add(view.target, d); }
+    view.eye[1] = clamp(view.eye[1], -320, 420);
+    render(now, (frameN++ & 1) === 0);
+    if (CINE && frameN === 3) parent.postMessage('mapa-pronto', location.origin); // shaders prontos: a contagem pode mostrar
+    fN++; fT += dt; if (fT > 0.5) { fpsEl.textContent = `${Math.round(fN / fT)} fps`; fN = 0; fT = 0; }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
