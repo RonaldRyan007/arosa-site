@@ -1,4 +1,4 @@
-// A Biblioteca Partida — a biblioteca dos Nímbrios, quebrada e à deriva no vazio: a dungeon das seis pedras.
+// A Biblioteca Partida — a biblioteca dos Nímbrios, quebrada e à deriva no vazio: a dungeon das seis pedras e seus enigmas.
 // Cel shading em WebGPU puro (sem engines, sem bibliotecas).
 const Q = new URLSearchParams(location.search);
 const CAPTURE = Q.get('capture'); // 'shots' | 'orbit' | 'bench'
@@ -10,6 +10,7 @@ addEventListener('error', (e) => CAPTURE && post('error.txt', String(e.message))
 // vértice: pos3 nrm3 col3 mat1. mat = id + fração (animação: >0.5 voo serpenteante, folhas balançam, nadadeiras remam, nuvens respiram)
 const PLAIN = 0, LEAF = 1, EMIT = 2, GROUND = 3, ROCK = 4, STONE = 5, METAL = 6, WOOD = 7, CLOUD = 8, SHELL = 9, SKIN = 10, ROOF = 11;
 const V = [], I = [], GLOW = [], SMOKE = [];
+let OBJ = 0; const OB = [], GOB = []; // objeto (peça móvel) de cada vértice e de cada brilho
 // ---------------- math ----------------
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -24,7 +25,8 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const sstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
 const TAU = Math.PI * 2;
 function rng(s) { return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-const R = rng(77031);
+let RG = rng(77031), RN = 0; const R = () => (RN++, RG());
+const rsync = (n) => { RG = rng(77031); for (let i = 0; i < n; i++) RG(); RN = n; }; // volta o sorteio ao ponto do mapa original
 const pick = (a) => a[(R() * a.length) | 0];
 function ih(x, y, z) { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1440662683)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 function noise3(x, y, z) {
@@ -62,9 +64,9 @@ const ID = (v) => v;
 
 // ---------------- geometria ----------------
 // vértice: pos3 nrm3 col3 mat1. mat = id + fração (balanço da folhagem / fase da flutuação).
-const vert = (p, n, c, m) => { V.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], m); return V.length / 10 - 1; };
+const vert = (p, n, c, m) => { V.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], m); OB.push(OBJ); return V.length / 10 - 1; };
 const colAt = (col, p, t) => (typeof col === 'function' ? col(p, t) : col);
-const glow = (p, size, c, k = 1) => GLOW.push(p[0], p[1], p[2], size, c[0], c[1], c[2], k);
+const glow = (p, size, c, k = 1) => GOB.push(OBJ) && GLOW.push(p[0], p[1], p[2], size, c[0], c[1], c[2], k);
 
 function tube(pts, rad, sides, col, mat, caps = true) {
   const n = pts.length, base = V.length / 10, fr = [];
@@ -184,6 +186,323 @@ const onE = (c, s, d) => { // ponto e normal na superfície de um elipsoide (coo
 };
 const faceYaw = (p, q) => Math.atan2(-(q[0] - p[0]), q[2] - p[2]); // yaw que faz o +Z do frame olhar de p para q
 const at = (F, x, y, z, lx, lz) => { const p = F.P(x, y, z), q = F.P(lx, y, lz); return frame(p, UP, faceYaw(p, q)); };
+const EN = (() => {
+// Os enigmas da Biblioteca Partida: regras puras (sem DOM, sem banco). As mesmas no mapa (arosa.net.br) e no servidor do tabletop.
+// O grupo segura um só Fôlego por vez: clicar num objeto sem nada no Âmago sorve dele; segurando, sopra nele.
+// Teste: node enigmas.test.mjs
+const NOMES = ['Peso', 'Ímpeto', 'Calor', 'Coesão', 'Luz', 'Eco'];
+const ECOS = ['Tudo o que se tira, se deve.', 'O vento só obedece a quem cala.', 'Não segure o que não pode carregar.', 'Nada atravessa o vazio sozinho.', 'O semelhante chama o semelhante.', 'Lembrem por nós.'];
+const LEIS = [
+  'Lei da Troca: o que se sorve de um lugar precisa ser soprado em outro.',
+  'Lei do Fôlego: enquanto seguram o Éter, não fazem mais nada. Cada pedra parada vira um degrau, mas o Ímpeto dela precisa ir para algum lugar.',
+  'O Refluxo: ninguém segura Calor para sempre. Cada coisa só aguenta o que cabe nela.',
+  'Lei do Inteiro: o Éter só corre pelo que é contínuo. As correntes são as estradas do sopro.',
+  'Lei da Semelhança: a Luz só passa entre coisas parecidas.',
+  'Lei do Ermo: o que perdeu uma propriedade fica vazio dela. O que se lê, sai de onde estava.',
+];
+const VISAO = 'No Eco do livro, vocês veem a cidade dos Nímbrios no alto, acima das nuvens. Mil sopradores prendem o ar ao mesmo tempo e sorvem a tempestade inteira, o Ímpeto e o Calor do céu, e a cidade se move. Mas a força precisava ir para algum lugar: foi para o Peso da própria cidade. As torres se soltam, a Biblioteca se parte e boia para o escuro. Este foi o Dia em que Sorveram o Céu.';
+const METAL = ['vidro', 'bronze', 'ferro', 'vidro', 'bronze', 'ferro']; // os seis lampiões (o de bronze n.º 1 começa aceso)
+const ESPELHO = [['bronze', 'ferro'], ['ferro', 'vidro']]; // o que cada moldura imita
+const NOME_ESP = ['o espelho de moldura de bronze e ferro', 'o espelho de moldura de ferro e vidro'];
+/** Fendas da estátua da Coesão: 0 chão (pilares), 1 saia do manto, 2 braço caído, 3 cabeça, 4 peito. */
+const FENDAS = [[0, 1], [1, 4], [0, 2], [2, 3], [3, 4]];
+const NOME_FENDA = ['entre o pilar e a saia do manto', 'entre a saia e o peito', 'entre o pilar e o braço caído', 'entre o braço e a cabeça', 'entre a cabeça e o peito'];
+
+class Recusa extends Error {}
+const nao = (m) => { throw new Recusa(m); };
+const ac = (inf, pas, obj, res) => ({ f: `${inf} ${obj}`, p: `${pas} ${obj}`, r: res });
+
+function novo() {
+  return {
+    v: 1, n: 0, msg: '', visao: false, folego: null,
+    pedras: [0, 0, 0, 0, 0, 0], // 0 na ala, 1 com o grupo, 2 na porta
+    trava: [false, false, false, false, false, false, false], // a sétima é a porta
+    peso: { L: 4, r: 0, col: 1, liv: 1 },
+    impeto: { p: 2, r: [1, 1, 1, 1, 1, 1] }, // pedra: 1 girando, 0 parada (degrau), -1 arremessada
+    calor: { t: 3, b: [0, 0, 0], tel: 0, g: 1 }, // grades: 1 mornas, 0 Ermas (quebradiças), -1 partidas
+    coesao: { c: [0, 0, 0, 0], peito: 0 }, // corrente: 0 solta, -1 ferrugem, 1..5 esticada na fenda n-1
+    luz: { l: [0, 1, 0, 0, 0, 0], m: [2, 3] },
+    eco: { livro: 1, gravado: -1 },
+  };
+}
+const RESOLVIDO = [
+  { peso: { L: 2, r: 2, col: 1, liv: 1 } },
+  { impeto: { p: 0, r: [0, 0, -1, -1, -1, -1] } },
+  { calor: { t: 0, b: [1, 1, 1], tel: 1, g: -1 } },
+  { coesao: { c: [-1, -1, 1, 2], peito: 2 } },
+  { luz: { l: [1, 1, 1, 1, 1, 1], m: [0, 0] } },
+  { eco: { livro: 0, gravado: 0 } },
+];
+const CHAVE = ['peso', 'impeto', 'calor', 'coesao', 'luz', 'eco'];
+
+function resolvida(s, k) {
+  const { peso, impeto, calor, coesao, luz, eco } = s;
+  return [1 + peso.r > peso.L, impeto.p === 0 && impeto.r.filter((x) => x === 0).length >= 2, calor.g === -1,
+    coesao.peito >= 2, luz.l.every(Boolean), eco.gravado >= 0][k];
+}
+const portaAberta = (s) => s.pedras.every((p) => p === 2);
+/** A corrente de fendas liga o chão ao peito? */
+function ligado(s) {
+  const usadas = FENDAS.filter((_, i) => s.coesao.c.includes(i + 1)), vis = new Set([0]);
+  for (let mudou = true; mudou;) { mudou = false; for (const [a, b] of usadas) if (vis.has(a) !== vis.has(b)) { vis.add(a); vis.add(b); mudou = true; } }
+  return vis.has(4);
+}
+
+// ── cada ala: sorver (sem nada no Âmago) ou soprar (segurando) ──
+function peso(s, alvo, seg) {
+  const w = s.peso, so = (txt) => { s.folego = { a: 0, de: alvo, txt }; };
+  if (!seg) switch (alvo) {
+    case 'L': if (!w.L) nao('Não sobrou lingote no prato baixo.'); w.L--; so('o Peso de um lingote');
+      return ac('Sorver', 'sorveu', 'o Peso de um lingote do prato baixo', 'O lingote fica leve e sobe, e o prato baixo alivia.');
+    case 'col': if (!w.col) nao('O tambor da coluna já está Ermo de Peso: não há o que sorver.'); w.col = 0; so('o Peso do tambor da coluna');
+      return ac('Sorver', 'sorveu', 'o Peso do tambor da coluna', 'A pedra fica Erma de Peso e começa a flutuar.');
+    case 'liv': if (!w.liv) nao('A pilha de livros já está Erma de Peso: não há o que sorver.'); w.liv = 0; so('o Peso da pilha de livros');
+      return ac('Sorver', 'sorveu', 'o Peso da pilha de livros', 'Os livros ficam Ermos de Peso e sobem devagar.');
+    case 'R': if (!w.r) nao('O prato alto quase não pesa: tirar Peso dele não ajuda em nada.'); w.r--; so('o Peso soprado no prato alto');
+      return ac('Sorver', 'sorveu', 'o Peso do prato alto', 'O prato alto alivia.');
+    case 'est': nao('As estantes de cabeça para baixo já são Ermas de Peso: é por isso que flutuam. Não há Peso nelas para sorver.');
+  }
+  else switch (alvo) {
+    case 'R': w.r++; return ac('Soprar', 'soprou', `${seg} no prato alto`, 1 + w.r > w.L ? 'A balança vira: o prato alto desce até o chão!' : 'O prato alto pesa mais, mas ainda não desce.');
+    case 'L': if (w.L >= 4) nao('Não há lingote flutuando para voltar ao prato.'); w.L++; return ac('Soprar', 'soprou', `${seg} num lingote que flutuava`, 'O lingote volta a pesar e cai de novo no prato baixo.');
+    case 'col': if (w.col) nao('O tambor da coluna ainda tem o seu Peso.'); w.col = 1; return ac('Soprar', 'soprou', `${seg} no tambor da coluna`, 'A pedra volta ao chão.');
+    case 'liv': if (w.liv) nao('A pilha de livros ainda tem o seu Peso.'); w.liv = 1; return ac('Soprar', 'soprou', `${seg} nos livros`, 'Os livros descem de volta.');
+    case 'est': nao('Soprar Peso nas estantes que flutuam faria todas caírem em cima de vocês.');
+  }
+  return null;
+}
+function impeto(s, alvo, seg) {
+  const w = s.impeto, j = /^r[0-5]$/.test(alvo) ? +alvo[1] : -1;
+  if (!seg) {
+    if (alvo === 'p') {
+      if (!w.p) nao('O pêndulo já está parado.');
+      w.p--; s.folego = { a: 1, de: alvo, txt: 'o Ímpeto do pêndulo' };
+      return ac('Sorver', 'sorveu', 'o Ímpeto do pêndulo', w.p ? 'O pêndulo balança menos.' : 'O pêndulo para, pendurado sobre o vazio.');
+    }
+    if (j >= 0) {
+      if (w.r[j] !== 1) nao('Esta pedra está parada: não tem Ímpeto.');
+      w.r[j] = 0; s.folego = { a: 1, de: alvo, txt: 'o Ímpeto de uma pedra da órbita' };
+      return ac('Sorver', 'sorveu', 'o Ímpeto de uma pedra da órbita', 'A pedra para no ar e desliza para virar um degrau.');
+    }
+  } else {
+    if (alvo === 'p') {
+      if (w.p >= 3) nao('O pêndulo já balança no limite.');
+      w.p++; return ac('Soprar', 'soprou', `${seg} no pêndulo`, 'O pêndulo balança mais forte.');
+    }
+    if (j >= 0) {
+      if (w.r[j] === 0) { w.r[j] = 1; return ac('Soprar', 'soprou', `${seg} numa pedra parada`, 'O degrau volta a girar na órbita.'); }
+      if (w.r[j] === 1) { w.r[j] = -1; return ac('Soprar', 'soprou', `${seg} numa pedra da órbita`, 'Com Ímpeto demais, a pedra dispara para fora da órbita e some no vazio.'); }
+      nao('Essa pedra já se perdeu no vazio.');
+    }
+  }
+  return null;
+}
+function calor(s, alvo, seg) {
+  const w = s.calor, j = /^b[0-2]$/.test(alvo) ? +alvo[1] : -1;
+  if (alvo === 't' && !w.t) nao('A tempestade está fria e quieta: não sobrou Calor nela.');
+  if (alvo === 't') nao('Perto demais: a tempestade cospe raios em quem chega a um sopro dela. Mas as grades da jaula são de ferro inteiro…');
+  if (!seg) {
+    if (alvo === 'g') {
+      if (w.g < 0) nao('As grades já se partiram.');
+      if (w.t > 0) { w.t--; s.folego = { a: 2, de: alvo, txt: 'o Calor da tempestade' };
+        return ac('Sorver', 'sorveu', 'o Calor da tempestade pelas grades de ferro', w.t ? 'A tempestade enfraquece.' : 'A tempestade se apaga, fria e cinzenta. As grades de ferro ainda estão mornas…'); }
+      if (w.g === 1) { w.g = 0; s.folego = { a: 2, de: alvo, txt: 'o Calor das grades' };
+        return ac('Sorver', 'sorveu', 'o Calor das grades', 'As grades ficam Ermas de Calor: brancas de geada, frias… e quebradiças.'); }
+      w.g = -1; return ac('Quebrar', 'quebrou', 'as grades geladas', 'O ferro sem Calor se parte como vidro. A pedra está livre.');
+    }
+    if (j >= 0) { if (!w.b[j]) nao('O braseiro está frio: não há Calor nele.'); w.b[j] = 0; s.folego = { a: 2, de: alvo, txt: 'o Calor de um braseiro' };
+      return ac('Sorver', 'sorveu', 'o Calor de um braseiro', 'O braseiro se apaga.'); }
+    if (alvo === 'tel') { if (!w.tel) nao('O telescópio está congelado: não há Calor nele.'); w.tel = 0; s.folego = { a: 2, de: alvo, txt: 'o Calor do telescópio' };
+      return ac('Sorver', 'sorveu', 'o Calor do telescópio', 'A lente volta a congelar.'); }
+  } else {
+    if (j >= 0) { if (w.b[j]) nao('Este braseiro já arde: não aguenta mais Calor.'); w.b[j] = 1; return ac('Soprar', 'soprou', `${seg} num braseiro`, 'O braseiro acende.'); }
+    if (alvo === 'tel') { if (w.tel) nao('O telescópio já está quente: não aguenta mais Calor.'); w.tel = 1;
+      return ac('Soprar', 'soprou', `${seg} no telescópio`, 'O gelo da lente derrete, e o telescópio volta a mirar a tempestade congelada no horizonte.'); }
+    if (alvo === 'g') {
+      if (w.g === 0) { w.g = 1; return ac('Soprar', 'soprou', `${seg} nas grades`, 'O ferro volta a ficar morno e firme.'); }
+      if (w.g === 1 && w.t < 3) { w.t++; return ac('Soprar', 'soprou', `${seg} pelas grades, de volta na tempestade`, 'A tempestade volta a rugir.'); }
+      nao(w.g < 0 ? 'As grades já se partiram.' : 'A tempestade já está cheia de Calor.');
+    }
+  }
+  return null;
+}
+function coesao(s, alvo, seg) {
+  const w = s.coesao, cj = /^c[0-3]$/.test(alvo) ? +alvo[1] : -1, fj = /^f[0-4]$/.test(alvo) ? +alvo[1] : -1;
+  if (cj >= 0) {
+    if (w.c[cj] > 0) nao('Esta corrente está esticada numa fenda.');
+    if (!seg) {
+      if (w.c[cj] < 0) nao('Só sobrou ferrugem: a corrente não tem mais Coesão.');
+      w.c[cj] = -1; s.folego = { a: 3, de: alvo, txt: 'a Coesão de uma corrente' };
+      return ac('Sorver', 'sorveu', 'a Coesão de uma corrente solta', 'A corrente enferruja e se desfaz em pó vermelho.');
+    }
+    if (w.c[cj] === 0) nao('Esta corrente já está inteira.');
+    w.c[cj] = 0; return ac('Soprar', 'soprou', `${seg} na ferrugem`, 'O pó vermelho volta a ser corrente.');
+  }
+  if (fj >= 0) {
+    if (seg) nao('Enquanto seguram o Éter, não dá para mexer nas correntes. Soprem primeiro.');
+    const i = w.c.indexOf(fj + 1);
+    if (i >= 0) { w.c[i] = 0; return ac('Soltar', 'soltou', `a corrente ${NOME_FENDA[fj]}`, 'A corrente cai de volta no chão.'); }
+    const k = w.c.indexOf(0);
+    if (k < 0) nao('Não sobrou corrente solta no chão.');
+    w.c[k] = fj + 1; return ac('Esticar', 'esticou', `uma corrente ${NOME_FENDA[fj]}`, ligado(s) ? 'Agora há um caminho inteiro de corrente do chão até o peito.' : 'A corrente fica presa entre os dois.');
+  }
+  if (alvo === 'peito') {
+    if (!seg) {
+      if (!w.peito) nao('Não tirem a Coesão da estátua: ela viraria pó.');
+      if (!ligado(s)) nao('O Éter só corre pelo que é inteiro: nenhuma corrente liga o chão até o peito.');
+      w.peito--; s.folego = { a: 3, de: alvo, txt: 'a Coesão que voltava ao peito' };
+      return ac('Sorver', 'sorveu', 'de volta a Coesão do peito', 'Os fragmentos se afastam de novo.');
+    }
+    if (!ligado(s)) nao('O Éter só corre pelo que é inteiro: nenhuma corrente liga o chão até o peito. (Lei do Inteiro)');
+    w.peito++; return ac('Soprar', 'soprou', `${seg} pelo caminho de correntes até o peito`, w.peito >= 2 ? 'A estátua se refaz! O peito se fecha e a pedra é empurrada para fora.' : 'Os fragmentos estremecem e se aproximam, mas falta Coesão.');
+  }
+  if (alvo === 'frag') nao(seg ? 'O coração da estátua é o peito: é lá que o sopro precisa chegar.' : 'Se sorverem a Coesão de um fragmento, ele vira pó, e a estátua nunca mais se refaz.');
+  if (alvo === 'pilar') nao('Os pilares seguram as correntes no chão. Sem Coesão, desabam.');
+  return null;
+}
+function luz(s, alvo, seg, f) {
+  const w = s.luz, lj = /^l[0-5]$/.test(alvo) ? +alvo[1] : -1, mj = /^m[01]$/.test(alvo) ? +alvo[1] : -1;
+  const de = f?.de.slice(4) ?? '', dl = /^l[0-5]$/.test(de) ? +de[1] : -1, dm = /^m[01]$/.test(de) ? +de[1] : -1;
+  if (lj >= 0) {
+    if (!seg) {
+      if (!w.l[lj]) nao('O lampião está apagado: não há Luz nele.');
+      w.l[lj] = 0; s.folego = { a: 4, de: alvo, txt: `a Luz do lampião de ${METAL[lj]}` };
+      return ac('Sorver', 'sorveu', `a Luz do lampião de ${METAL[lj]}`, 'O lampião se apaga.');
+    }
+    if (w.l[lj]) nao('Este lampião já está aceso.');
+    if (dl >= 0 ? METAL[dl] !== METAL[lj] : !ESPELHO[dm].includes(METAL[lj]))
+      nao(`${dl >= 0 ? `A luz de um lampião de ${METAL[dl]}` : `A luz d${NOME_ESP[dm].slice(1)}`} não reconhece o lampião de ${METAL[lj]}: não são semelhantes. (Lei da Semelhança)`);
+    w.l[lj] = 1;
+    return ac('Soprar', 'soprou', `${seg} no lampião de ${METAL[lj]}`, w.l.every(Boolean) ? 'Os seis lampiões ardem juntos: a porta de luz se abre!' : 'O lampião acende.');
+  }
+  if (mj >= 0) {
+    if (!seg) {
+      if (!w.m[mj]) nao('O espelho está escuro: não guarda mais Luz.');
+      w.m[mj]--; s.folego = { a: 4, de: alvo, txt: `a Luz d${NOME_ESP[mj].slice(1)}` };
+      return ac('Sorver', 'sorveu', `uma Luz d${NOME_ESP[mj].slice(1)}`, 'O espelho escurece um pouco.');
+    }
+    if (dl >= 0 && !ESPELHO[mj].includes(METAL[dl])) nao(`A luz do lampião de ${METAL[dl]} não reconhece ${NOME_ESP[mj]}: não são semelhantes. (Lei da Semelhança)`);
+    if (w.m[mj] >= 3) nao('O espelho não guarda mais que três luzes.');
+    w.m[mj]++; return ac('Soprar', 'soprou', `${seg} n${NOME_ESP[mj].slice(1)}`, 'O espelho brilha mais.');
+  }
+  if (alvo === 'porta') nao('A porta de luz só se abre com os seis lampiões acesos ao mesmo tempo.');
+  return null;
+}
+function eco(s, alvo, seg) {
+  const w = s.eco, ej = /^e[0-2]$/.test(alvo) ? +alvo[1] : -1;
+  if (alvo === 'livro') {
+    if (!seg) {
+      if (!w.livro) nao('O livro do púlpito está em branco agora: o Eco dele saiu.');
+      w.livro = 0; s.folego = { a: 5, de: alvo, txt: 'o Eco do livro do púlpito' }; s.visao = true;
+      return ac('Sorver', 'sorveu', 'o Eco do livro do púlpito', 'As páginas ficam em branco, e a lembrança passa para vocês.');
+    }
+    w.livro = 1; return ac('Soprar', 'soprou', `${seg} de volta no livro`, 'As letras voltam às páginas.');
+  }
+  if (ej >= 0) {
+    if (!seg) {
+      if (w.gravado !== ej) nao('Os livros desta estante estão em branco: Ermos de Eco. Não há memória para sorver. (Lei do Ermo)');
+      w.gravado = -1; s.folego = { a: 5, de: alvo, txt: 'o Eco gravado na estante' };
+      return ac('Sorver', 'sorveu', 'o Eco gravado na estante', 'Os livros voltam a ficar em branco.');
+    }
+    w.gravado = ej;
+    return ac('Soprar', 'soprou', `${seg} nos livros em branco`, 'O Eco se grava nas páginas e o arquivo volta a lembrar. Acima do púlpito, a Pedra do Eco aparece.');
+  }
+  return null;
+}
+const ALA = [peso, impeto, calor, coesao, luz, eco];
+const PREF = ['peso', 'imp', 'cal', 'coe', 'luz', 'eco'];
+
+/** O clique de alguém num alvo ("peso.L", "porta.s3", "soltar"). Muda o estado e devolve a frase; recusa com Recusa. */
+function agir(s, id, nome = 'Alguém') {
+  const r = clique(s, String(id));
+  s.n++; s.msg = `${nome} ${r.p}. ${r.r}`;
+  return r;
+}
+function clique(s, id) {
+  s.visao = false;
+  if (id === 'soltar') {
+    const f = s.folego ?? nao('Vocês não seguram nada.');
+    clique(s, f.de); s.visao = false;
+    return ac('Soltar', 'soltou', 'o fôlego', `${f.txt[0].toUpperCase() + f.txt.slice(1)} volta para onde estava.`);
+  }
+  const [pre, alvo] = id.split('.'), k = PREF.indexOf(pre);
+  if (pre === 'porta') {
+    if (s.trava[6]) nao('O mestre ainda não liberou a porta.');
+    const j = /^s[0-5]$/.test(alvo) ? +alvo[1] : nao('Alvo desconhecido.');
+    if (s.folego) nao(`Vocês ainda seguram ${s.folego.txt}. Soprem ou soltem antes.`);
+    if (s.pedras[j] === 2) nao('Esta pedra já está no encaixe.');
+    if (s.pedras[j] === 0) nao(`O encaixe espera a Pedra do ${NOMES[j]}.`);
+    s.pedras[j] = 2;
+    return ac('Encaixar', 'encaixou', `a Pedra do ${NOMES[j]} na porta`, portaAberta(s) ? 'O emblema se acende: o raio desce pela nuvem e as folhas da porta se afastam sem tocar o chão.' : 'O encaixe acende na cor da pedra.');
+  }
+  if (k < 0) nao('Alvo desconhecido.');
+  if (s.trava[k]) nao('O mestre ainda não liberou esta ala.');
+  if (s.pedras[k]) nao('Esta ala já entregou a sua pedra.');
+  if (alvo === 'pedra') {
+    if (!resolvida(s, k)) nao(`A Pedra do ${NOMES[k]} ainda está presa. ${LEIS[k]}`);
+    if (s.folego) nao(`Vocês ainda seguram ${s.folego.txt}. Soprem ou soltem antes.`);
+    s.pedras[k] = 1;
+    return ac('Pegar', 'pegou', `a Pedra do ${NOMES[k]}`, `Ao tocá-la, um eco: “${ECOS[k]}”`);
+  }
+  const f = s.folego;
+  if (f && f.a !== k) nao(`Vocês ainda seguram ${f.txt}, da ala do ${NOMES[f.a]}. Soprem lá ou soltem.`);
+  const antes = f;
+  if (f) s.folego = null;
+  try {
+    const r = ALA[k](s, alvo, f ? f.txt : null, f) ?? nao('Alvo desconhecido.');
+    if (s.folego && !f) s.folego.de = `${pre}.${alvo}`;
+    return r;
+  } catch (e) { s.folego = antes; throw e; }
+}
+/** O que um clique faria agora, sem mudar nada (para a dica ao passar o mouse). */
+function dica(s, id) {
+  try { const r = clique(structuredClone(s), id); return { ok: true, txt: r.f, res: r.r }; }
+  catch (e) { if (e instanceof Recusa) return { ok: false, txt: e.message }; throw e; }
+}
+
+/** Botões do mestre: reiniciar, resolver ou travar uma ala (0–5) ou a porta (6). */
+function mestre(s, acao, k) {
+  k = Number(k);
+  if (!(Number.isInteger(k) && k >= 0 && k <= 6)) nao('Ala desconhecida.');
+  const nome = k === 6 ? 'a porta' : `a ala do ${NOMES[k]}`;
+  if (acao === 'travar') { s.trava[k] = !s.trava[k]; s.n++; s.msg = `O mestre ${s.trava[k] ? 'selou' : 'liberou'} ${nome}.`; return; }
+  if (s.folego && (k === 6 || s.folego.a === k)) s.folego = null;
+  if (acao === 'reiniciar') {
+    if (k === 6) s.pedras = s.pedras.map((p) => Math.min(p, 1));
+    else { s[CHAVE[k]] = novo()[CHAVE[k]]; s.pedras[k] = 0; }
+  } else if (acao === 'resolver') {
+    if (k === 6) s.pedras = [2, 2, 2, 2, 2, 2];
+    else Object.assign(s, structuredClone(RESOLVIDO[k]));
+  } else nao('Ação desconhecida.');
+  s.n++; s.visao = false; s.msg = `O mestre ${acao === 'reiniciar' ? 'reiniciou' : 'resolveu'} ${nome}.`;
+}
+
+return { NOMES, ECOS, LEIS, VISAO, FENDAS, Recusa, novo, resolvida, portaAberta, ligado, agir, dica, mestre };
+})();
+
+// ---------------- peças que se mexem com os enigmas ----------------
+// Cada vértice e cada brilho guarda o objeto em que nasceu (OBJ); a cada quadro o objeto ganha matriz, escala e cor.
+const M4I = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+const mT = (t) => { const m = M4I(); m[12] = t[0]; m[13] = t[1]; m[14] = t[2]; return m; };
+const mS3 = (s) => new Float32Array([s[0], 0, 0, 0, 0, s[1], 0, 0, 0, 0, s[2], 0, 0, 0, 0, 1]);
+const mR = (ax, a) => {
+  const [x, y, z] = norm(ax), c = Math.cos(a), s = Math.sin(a), t = 1 - c;
+  return new Float32Array([t * x * x + c, t * x * y + s * z, t * x * z - s * y, 0, t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0, t * x * z + s * y, t * y * z - s * x, t * z * z + c, 0, 0, 0, 0, 1]);
+};
+const about = (pv, m) => mul4(mT(pv), mul4(m, mT(scl(pv, -1))));
+const xf = (m, p) => [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
+const mLerp = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f);
+const OBJS = [{ pv: [0, 0, 0], M: M4I(), vis: 1, k: [1, 1, 1, 0], pai: 0 }]; // 0: o mundo parado
+function novoObj(pv, pai = 0) { OBJS.push({ pv, M: M4I(), vis: 1, k: [1, 1, 1, 0], pai }); return OBJS.length - 1; }
+function em(k, fn) { const a = OBJ; OBJ = k; fn(); OBJ = a; return k; }
+const obj = (pv, fn, pai = 0) => em(novoObj(pv, pai), fn);
+const HOT = []; // pontos clicáveis: esfera (p, r) presa a um objeto; "on" diz quando vale
+const hot = (id, p, r, o = OBJ, on = null) => HOT.push({ id, p, r, o, on });
+const PEDRA = (k) => (S) => EN.resolvida(S, k) && !S.pedras[k];
+const DY = {};
+const SMV = {}; let SMDT = 100;
+const sm = (key, alvo, rate = 2) => { const v = SMV[key], n = v === undefined || SMDT > 5 ? alvo : v + (alvo - v) * (1 - Math.exp(-SMDT * rate)); SMV[key] = n; return n; };
+
 // ---------------- paleta ----------------
 const OLD = 9; // pedra antiga lisa (estátua, porta, colunas): manchas, escorridos e musgo nas faces de cima
 const FLOORC = [0.76, 0.7, 0.62];
@@ -409,45 +728,69 @@ for (let j = 0; j < 2; j++) { const yt = 1 + j, zf = 18.6 - j * 1.3; boxA([0, yt
 boxA([0, 12, -13], 17.5, 7, 15.5, STONEA, STONE); // bloco do monumento
 for (const [x, z] of [[-17.5, 2.5], [17.5, 2.5], [-17.5, -28.5], [17.5, -28.5]]) boxA([x, 12, z], 1.1, 7.2, 1.1, OLDC, OLD); // quinas reforçadas
 for (let j = 0; j < 7; j++) rockM([rnd(-27, -22), rnd(15, 26), rnd(-24, -12)], [rnd(0.7, 1.6), rnd(0.6, 1.2), rnd(0.7, 1.5)], OLDC, OLD + ph()); // canto quebrado, boiando
+rsync(1491);
 const DZ = 2.5;
 for (const sx of [-1, 1]) boxA([sx * 5.4, 11, DZ + 0.7], 1.3, 6, 0.9, OLDC, OLD);
 boxA([0, 18, DZ + 0.8], 7.2, 1.1, 1.05, OLDC, OLD);
 rbox([-3.3, 20.1, DZ + 0.6], 3.9, 0.7, 0.9, rotXZ(0, 0.36), OLDC, OLD); // frontão, metade esquerda inteira
 rbox([2.4, 19.6, DZ + 0.6], 2.6, 0.7, 0.9, rotXZ(0, -0.36), OLDC, OLD); // metade direita partida
 rbox([6.6, 23.5, DZ + 1.4], 1.3, 0.6, 0.8, rotXZ(0.3, -0.9), OLDC, OLD + ph()); // e o pedaço que falta, flutuando
-for (const sx of [-1, 1]) boxA([sx * 2.05, 10.5, DZ + 0.3], 2.0, 5.5, 0.35, [0.72, 0.67, 0.58], OLD); // folhas da porta
+// as duas folhas (e tudo o que está gravado nelas) são peças: com as seis pedras, afastam-se sem tocar o chão
+const FOLHA = [novoObj([-2.05, 10.5, DZ + 0.3]), novoObj([2.05, 10.5, DZ + 0.3])], lado = (x) => FOLHA[x < 0 ? 0 : 1];
+boxA([0, 10.5, DZ + 0.05], 4.05, 5.45, 0.06, [0.03, 0.025, 0.045], PLAIN); // o escuro atrás das folhas
+const ALEM = obj([0, 10.5, DZ - 1], () => glow([0, 10.5, DZ - 1.5], 9, [0.66, 0.56, 1.0], 0.55));
+for (const sx of [-1, 1]) em(lado(sx), () => boxA([sx * 2.05, 10.5, DZ + 0.3], 2.0, 5.5, 0.35, [0.72, 0.67, 0.58], OLD)); // folhas da porta
 {
   const DK = [0.2, 0.17, 0.2];
   for (const [x, y] of [[-14.9, 17.2], [-12.4, 8.1], [-9.3, 14.6], [-14.9, 11.3], [9.6, 16.7], [13.1, 9.4], [15.0, 14.1], [11.2, 6.3], [-10.8, 6.9], [14.4, 17.9]]) rbox([x, y, 2.5], 0.85, 0.32, 0.08, ID, DK, PLAIN); // tijolos que caíram
   for (const sx of [-1, 1]) for (let c = 0; c < 2; c++) { let p = [sx * rnd(8.5, 15.5), 18.8, 2.56]; const pts = [p]; for (let k = 0; k < 5; k++) { p = add(p, [rnd(-1.1, 1.1), -rnd(1.2, 2.3), 0]); pts.push(p); } tube(pts, pts.map(() => 0.07), 3, DK, PLAIN, false); } // rachaduras
   for (let j = 0; j < 18; j++) { const x = rnd(-16.4, 16.4); if (Math.abs(x) < 7.2) continue; blob([x, 5.1, 2.5], [rnd(0.8, 1.8), rnd(0.4, 0.9), 0.35], ICO1, [0.33, 0.5, 0.33], PLAIN, 0.2, j); } // musgo na base
-  tube([[-1.2, 9.0, DZ + 0.68], [-1.9, 7.8, DZ + 0.68], [-1.4, 6.6, DZ + 0.68], [-2.2, 5.4, DZ + 0.68]], [0.06, 0.06, 0.06, 0.06], 3, DK, PLAIN, false);
-  rockM([3.95, 15.9, DZ + 0.62], [0.55, 0.5, 0.4], DK, OLD);
+  em(FOLHA[0], () => tube([[-1.2, 9.0, DZ + 0.68], [-1.9, 7.8, DZ + 0.68], [-1.4, 6.6, DZ + 0.68], [-2.2, 5.4, DZ + 0.68]], [0.06, 0.06, 0.06, 0.06], 3, DK, PLAIN, false));
+  em(FOLHA[1], () => rockM([3.95, 15.9, DZ + 0.62], [0.55, 0.5, 0.4], DK, OLD));
 }
 const EC = [0, 11.2, DZ + 0.66], RELC = [0.8, 0.75, 0.66], GROOVE = [0.2, 0.17, 0.2], GILT = [0.58, 0.48, 0.32];
-const arcE = (r, t, a0, a1, col, z) => { const pts = []; for (let k = 0; k <= 16; k++) { const a = mix(a0, a1, k / 16); pts.push(add(EC, [Math.cos(a) * r, Math.sin(a) * r, z])); } tube(pts, pts.map(() => t), 4, col, OLD, true); };
+const arcE = (r, t, a0, a1, col, z) => { // o círculo é cortado na emenda das folhas (x = 0)
+  const cuts = [a0];
+  for (const c of [Math.PI / 2, 1.5 * Math.PI]) if (c > a0 && c < a1) cuts.push(c - 0.03, c + 0.03);
+  cuts.push(a1);
+  for (let i = 0; i < cuts.length; i += 2) {
+    const b0 = cuts[i], b1 = cuts[i + 1], pts = [];
+    for (let k = 0; k <= 16; k++) { const a = mix(b0, b1, k / 16); pts.push(add(EC, [Math.cos(a) * r, Math.sin(a) * r, z])); }
+    em(lado(Math.cos((b0 + b1) / 2)), () => tube(pts, pts.map(() => t), 4, col, OLD, true));
+  }
+};
 for (const [a0, a1] of [[0.25, 1.85], [2.3, 3.95], [4.45, 5.9]]) { arcE(2.75, 0.26, a0 - 0.06, a1 + 0.06, GROOVE, -0.06); arcE(2.75, 0.15, a0, a1, RELC, 0.05); } // círculo partido em três
 // a nuvem em baixo-relevo, lascada e partida em duas metades pelo raio
 for (const [x, y, s, sg] of [[-1.85, -0.25, 0.8, -1], [-1.1, 0.5, 1.0, -1], [-0.55, -0.4, 0.75, -1], [0.6, 0.6, 1.0, 1], [1.4, 0.1, 0.85, 1], [0.9, -0.5, 0.7, 1]]) {
   const c = add(EC, [x + sg * 0.5, y + 0.35 + sg * 0.12, 0]);
-  blob(add(c, [0, 0, -0.08]), [s * 1.12, s * 0.9, 0.22], ICO2, GROOVE, OLD);
-  blob(c, [s, s * 0.78, 0.26], ICO2, RELC, OLD, 0.22, x * 7);
+  em(lado(sg), () => { blob(add(c, [0, 0, -0.08]), [s * 1.12, s * 0.9, 0.22], ICO2, GROOVE, OLD); blob(c, [s, s * 0.78, 0.26], ICO2, RELC, OLD, 0.22, x * 7); });
 }
+const RAIO = novoObj(EC);
 {
   const z = EC[2] + 0.3, bp = [[1.3, 3.0], [-0.6, 1.3], [0.7, 0.95], [-0.9, -0.7], [0.35, -1.0], [-1.1, -2.7]].map(([x, y]) => [x, EC[1] + y, z]);
-  tube(bp.map((p) => add(p, [0, 0, -0.12])), bp.map(() => 0.42), 4, GROOVE, OLD, true);
-  tube(bp, bp.map(() => 0.24), 4, [0.62, 0.48, 0.26], EMIT, true); // resto de éter no sulco do raio
-  spike(bp[5], add(bp[5], [-0.25, -0.75, 0]), 0.3, 4, [0.62, 0.48, 0.26], EMIT);
-  for (const k of [3]) for (let j = 0; j < 2; j++) blob(add(lerp(bp[k], bp[k + 1], j / 3), [rnd(-0.2, 0.2), 0, 0.2]), [rnd(0.25, 0.4), rnd(0.18, 0.3), 0.14], ICO1, [0.32, 0.54, 0.34], LEAF, 0.3, k + j); // musgo por cima do raio
-  for (const [x, y] of [[-3.9, 5.2], [3.9, 5.4], [-3.95, -5.3], [3.9, -5.2], [0.05, 5.4]]) rockM(add(EC, [x, y, 0.1]), [0.45, 0.4, 0.3], GROOVE, OLD); // lascas nas bordas das folhas
-  for (let j = 0; j < 5; j++) { const a = rnd(0, TAU), p0 = add(EC, [Math.cos(a) * rnd(0.5, 3), Math.sin(a) * rnd(0.5, 3.5), 0.02]), pts = [p0]; for (let k = 1; k < 4; k++) pts.push(add(pts[k - 1], [rnd(-0.7, 0.7), rnd(-0.9, 0.2), 0])); tube(pts, pts.map(() => 0.04), 3, [0.24, 0.2, 0.24], PLAIN, false); }
+  em(RAIO, () => {
+    tube(bp.map((p) => add(p, [0, 0, -0.12])), bp.map(() => 0.42), 4, GROOVE, OLD, true);
+    tube(bp, bp.map(() => 0.24), 4, [0.62, 0.48, 0.26], EMIT, true); // resto de éter no sulco do raio
+    spike(bp[5], add(bp[5], [-0.25, -0.75, 0]), 0.3, 4, [0.62, 0.48, 0.26], EMIT);
+    for (const k of [3]) for (let j = 0; j < 2; j++) blob(add(lerp(bp[k], bp[k + 1], j / 3), [rnd(-0.2, 0.2), 0, 0.2]), [rnd(0.25, 0.4), rnd(0.18, 0.3), 0.14], ICO1, [0.32, 0.54, 0.34], LEAF, 0.3, k + j); // musgo por cima do raio
+  });
+  for (const [x, y] of [[-3.9, 5.2], [3.9, 5.4], [-3.95, -5.3], [3.9, -5.2], [0.6, 5.4]]) em(lado(x), () => rockM(add(EC, [x, y, 0.1]), [0.45, 0.4, 0.3], GROOVE, OLD)); // lascas nas bordas das folhas
+  for (let j = 0; j < 5; j++) {
+    const a = rnd(0, TAU), p0 = add(EC, [Math.cos(a) * rnd(0.5, 3), Math.sin(a) * rnd(0.5, 3.5), 0.02]), pts = [p0], sg = p0[0] < 0 ? -1 : 1;
+    for (let k = 1; k < 4; k++) pts.push(add(pts[k - 1], [rnd(-0.7, 0.7), rnd(-0.9, 0.2), 0]));
+    em(lado(sg), () => tube(pts.map((p) => [sg * Math.max(Math.abs(p[0]), 0.25), p[1], p[2]]), pts.map(() => 0.04), 3, [0.24, 0.2, 0.24], PLAIN, false));
+  }
 }
-for (let k = 0; k < 6; k++) { // os seis encaixes vazios, fundos e escuros, cada um com o fio de cor da sua Vertente
-  const a = Math.PI / 2 + (k * Math.PI) / 3, c = add(EC, [Math.cos(a) * 3.85, Math.sin(a) * 3.85, 0]);
-  cyl(add(c, [0, 0, -0.45]), add(c, [0, 0, 0.03]), 0.62, 6, [0.03, 0.025, 0.04], PLAIN);
-  ring(add(c, [0, 0, 0.05]), [0, 0, 1], 0.7, 0.07, scl(VERT[k], 0.6), EMIT, 6, 4);
-  glow(add(c, [0, 0, 0.35]), 1.5, VERT[k], 0.3);
+const SOCK = [], PPORTA = [];
+for (let k = 0; k < 6; k++) { // os seis encaixes, fundos e escuros, cada um com o fio de cor da sua Vertente
+  const a = Math.PI / 2 + (k * Math.PI) / 3, c = add(EC, [Math.cos(a) * 3.85, Math.sin(a) * 3.85, 0]), L = k === 0 ? FOLHA[1] : k === 3 ? FOLHA[0] : lado(Math.cos(a));
+  em(L, () => cyl(add(c, [0, 0, -0.45]), add(c, [0, 0, 0.03]), 0.62, 6, [0.03, 0.025, 0.04], PLAIN));
+  SOCK.push(obj(c, () => { ring(add(c, [0, 0, 0.05]), [0, 0, 1], 0.7, 0.07, scl(VERT[k], 0.6), EMIT, 6, 4); glow(add(c, [0, 0, 0.35]), 1.5, VERT[k], 0.3); }, L));
+  PPORTA.push(obj(c, () => { spike(add(c, [0, 0, -0.3]), add(c, [0, 0, 1.15]), 0.52, 6, VERT[k], EMIT); glow(add(c, [0, 0, 0.8]), 3.4, VERT[k], 0.8); }, L));
+  hot(`porta.s${k}`, add(c, [0, 0, 0.3]), 0.95, L);
 }
+DY.porta = { FOLHA, RAIO, ALEM, SOCK, PPORTA };
+rsync(1629);
 for (let j = 0; j < 16; j++) blob([rnd(-7.4, 7.4), 19.1, DZ + rnd(0, 1.6)], [rnd(0.6, 1.2), rnd(0.25, 0.45), rnd(0.5, 0.9)], ICO1, pick([[0.36, 0.62, 0.36], [0.3, 0.54, 0.36]]), LEAF, 0.3, j);
 for (let j = 0; j < 7; j++) { const x = rnd(-6.8, 6.8), p = [x, 18.6, DZ + 1.9], l = rnd(2.5, 7), pts = []; for (let s = 0; s <= 5; s++) pts.push(add(p, [Math.sin(s * 1.3 + x) * 0.2, -(l * s) / 5, 0.1])); tube(pts, pts.map((_, s) => 0.14 * (1 - s / 7)), 5, [0.32, 0.58, 0.38], pts.map((_, s) => LEAF + 0.02 + (0.4 * s) / 5), true); }
 for (let j = 0; j < 9; j++) rockM([rnd(-9, 9), 5.2, rnd(DZ + 1, DZ + 6)], [rnd(0.4, 0.9), rnd(0.3, 0.6), rnd(0.4, 0.9)], OLDD, OLD);
@@ -541,48 +884,75 @@ function rimShelves(W, angs) { // estantes tombadas de costas na borda, livros �
     stack(W.F.P(lx + rnd(-3, 3), 0, lz + rnd(-3, 3)), 2 + ((R() * 4) | 0), R() * TAU);
   }
 }
-function alaPeso(W) { // a balança: a pedra está no prato que pende no alto
-  const F = W.F, P = F.P, BZ = -3, th = 0.36, Lb = 12;
+function alaPeso(W) { // a balança: a pedra está no prato que pende no alto. O Peso que se sorve de um lado precisa ser soprado no outro.
+  const F = W.F, P = F.P, BZ = -3, Lb = 12, PV = P(0, 21.4, BZ), D = (DY.peso = { F, PV, ing: [], aneis: [] });
   fbox(F, 0, 0.6, BZ, 3.2, 0.6, 3.2, OLDC, OLD);
   fcyl(F, [0, 1.2, BZ], [0, 21, BZ], 0.85, 12, BRONZE, METAL);
-  blob(P(0, 21.4, BZ), [1.4, 1.4, 1.4], ICO2, BRONZE, METAL);
-  const eL = P(-Lb * Math.cos(th), 21.4 - Lb * Math.sin(th), BZ), eH = P(Lb * Math.cos(th), 21.4 + Lb * Math.sin(th), BZ);
-  tube([eL, P(0, 21.4, BZ), eH], [0.5, 0.65, 0.5], 8, BRONZE, METAL);
-  for (const [e, drop, high] of [[eL, 15.5, false], [eH, 9, true]]) {
-    blob(e, [0.8, 0.8, 0.8], ICO1, BRONZE, METAL);
-    const pc = add(e, [0, -drop, 0]);
-    lathe(pc, [[0.01, -0.9, 0, 0, BRONZE], [2.6, -0.75, 0, 0, BRONZE], [3.7, 0.15, 0, 0, BRONZE], [3.45, 0.4, 0, 0, BRONZE], [2.4, -0.3, 0, 0, BRONZE], [0.01, -0.45, 0, 0, BRONZE]], 24, 0, ID, METAL);
-    for (let j = 0; j < 3; j++) { const a = (j * TAU) / 3 + 0.4, q = add(pc, [Math.cos(a) * 3.4, 0.3, Math.sin(a) * 3.4]); chain((t) => lerp(e, q, t), len(sub(q, e)), 0.2, 0); }
-    if (high) stoneAt(add(pc, [0, 1.1, 0]), 0);
-    else for (let j = 0; j < 5; j++) rbox(add(pc, [rnd(-1.6, 1.6), -0.3 + j * 0.34, rnd(-1.6, 1.6)]), 0.6, 0.16, 0.8, rotXZ(0, 0, R() * TAU), pick(BOOKS), PLAIN);
-  }
-  for (const [x, y, z] of [[-12, 27, 6], [4, 33, 10], [14, 29, -12], [-6, 36, -14]]) { // estantes de cabeça para baixo
+  blob(PV, [1.4, 1.4, 1.4], ICO2, BRONZE, METAL);
+  const eL = P(-Lb, 21.4, BZ), eH = P(Lb, 21.4, BZ); // a trave nasce reta; o quadro a inclina conforme os pesos
+  D.e0 = [eL, eH];
+  D.trave = obj(PV, () => { tube([eL, PV, eH], [0.5, 0.65, 0.5], 8, BRONZE, METAL); for (const e of [eL, eH]) blob(e, [0.8, 0.8, 0.8], ICO1, BRONZE, METAL); });
+  D.prato = [eL, eH].map((e, i) => {
+    const pc = add(e, [0, -15.5, 0]);
+    const k = obj(pc, () => {
+      lathe(pc, [[0.01, -0.9, 0, 0, BRONZE], [2.6, -0.75, 0, 0, BRONZE], [3.7, 0.15, 0, 0, BRONZE], [3.45, 0.4, 0, 0, BRONZE], [2.4, -0.3, 0, 0, BRONZE], [0.01, -0.45, 0, 0, BRONZE]], 24, 0, ID, METAL);
+      for (let j = 0; j < 3; j++) { const a = (j * TAU) / 3 + 0.4, q = add(pc, [Math.cos(a) * 3.4, 0.3, Math.sin(a) * 3.4]); chain((t) => lerp(e, q, t), len(sub(q, e)), 0.2, 0); }
+    });
+    hot(i ? 'peso.R' : 'peso.L', add(pc, [0, 0.6, 0]), 3.9, k);
+    if (!i) for (let j = 0; j < 4; j++) { const c = add(pc, [rnd(-1.1, 1.1), -0.35 + j * 0.42, rnd(-1.1, 1.1)]); D.ing.push(obj(c, () => rbox(c, 1.15, 0.2, 0.55, rotXZ(0, 0, R() * TAU), [0.7, 0.5, 0.3], METAL), k)); }
+    else {
+      for (let j = 0; j < 4; j++) D.aneis.push(obj(pc, () => ring(add(pc, [0, 0.5 + j * 0.34, 0]), UP, 2.95 - j * 0.3, 0.1, VERT[0], EMIT, 24, 4), k));
+      const sp = add(pc, [0, 1.1, 0]);
+      D.pedra = obj(sp, () => stoneAt(sp, 0), k);
+      hot('peso.pedra', add(sp, [0, 0.4, 0]), 1.8, D.pedra, PEDRA(0));
+    }
+    return k;
+  });
+  const c0 = P(7.2, 1.35, 9.2), c1 = P(10.8, 1.45, 6.8);
+  D.col = obj(lerp(c0, c1, 0.5), () => { cyl(c0, c1, 1.35, 12, OLDC, OLD); for (const t of [0.12, 0.88]) ring(lerp(c0, c1, t), sub(c1, c0), 1.37, 0.12, OLDD, OLD, 16, 4); });
+  hot('peso.col', lerp(c0, c1, 0.5), 2.7, D.col);
+  D.liv = obj(P(-8.4, 1, 9.4), () => { stack(P(-9, 0, 9), 7, 0.4); stack(P(-7.4, 0, 10), 4, 1.3); });
+  hot('peso.liv', P(-8.4, 1.4, 9.4), 2.4, D.liv);
+  for (const [x, y, z] of [[-12, 27, 6], [4, 33, 10], [14, 29, -12], [-6, 36, -14]]) { // estantes de cabeça para baixo (Ermas de Peso)
     const m = ph(), o = P(x, y, z);
     bookcase(o, comp(rotXZ(0, 0, R() * TAU), rotXZ(Math.PI + rnd(-0.3, 0.3), rnd(-0.3, 0.3))), 4, 8, 1.3, 5, m, false, 0.2);
+    hot('peso.est', add(o, [0, -4, 0]), 4.6, 0);
     for (let s = 0; s < 4; s++) fbook(add(o, [rnd(-5, 5), rnd(-12, -2), rnd(-5, 5)]), rnd(1.2, 1.7), rrot(), pick(BOOKF), ph());
   }
   rimShelves(W, [Math.PI * 1.2, Math.PI * 1.5, Math.PI * 1.8]);
 }
-function alaImpeto(W) { // o pórtico avança sobre o abismo; o pêndulo parou no meio do balanço; seis pedras em órbita
-  const F = W.F, ze = -(W.R - 6), zo = ze - 16;
+function alaImpeto(W) { // o pórtico avança sobre o abismo; o pêndulo balança com a pedra; seis pedras em órbita viram degraus
+  const F = W.F, ze = -(W.R - 6), zo = ze - 16, D = (DY.imp = { F, pedras: [] });
   for (const sx of [-1, 1]) { fbox(F, sx * 6, 15, ze, 1.6, 15, 1.6, OLDC, OLD); fbox(F, sx * 6, 0.6, ze, 2.4, 0.6, 2.4, OLDD, OLD); }
   fbox(F, 0, 31, ze, 8, 1.3, 2, OLDC, OLD);
   fbox(F, 0, 31, (ze + zo) / 2, 1.3, 1.1, (ze - zo) / 2 + 1, OLDC, OLD); // braço sobre o vazio
   cyl(F.P(0, 18, ze - 1), F.P(0, 30, zo + 2), 0.75, 8, OLDD, OLD); // escora
-  const pv = F.P(0, 29.6, zo), phi = 0.32, Lp = 32, bob = add(pv, add(scl(F.U, -Lp * Math.cos(phi)), scl(F.Z, -Lp * Math.sin(phi)))), top = add(bob, scl(sub(pv, bob), 5.4 / Lp));
-  blob(pv, [1.5, 1.5, 1.5], ICO1, BRONZE, METAL);
-  chain((t) => lerp(pv, top, t), len(sub(top, pv)), 0.85, 0);
-  blob(bob, [2.2, 5.2, 5.2], ICO2, OLDC, OLD, 0.04, 2, rotXZ(0, 0, W.yaw)); // peso: disco de pedra esculpida
-  ring(bob, F.X, 5.15, 0.5, BRONZE, METAL, 36, 6);
-  for (const sg of [-1, 1]) { ring(add(bob, scl(F.X, sg * 1.75)), F.X, 3.3, 0.22, OLDD, OLD, 30, 5); ring(add(bob, scl(F.X, sg * 2.05)), F.X, 1.7, 0.2, OLDD, OLD, 24, 5); }
-  stoneAt(add(bob, scl(F.X, 2.6)), 1);
-  for (let j = 0; j < 9; j++) { const a = phi * (1 - (2 * (j + 1)) / 10); ring(add(pv, add(scl(F.U, -Lp * Math.cos(a)), scl(F.Z, -Lp * Math.sin(a)))), F.X, 0.55, 0.07, scl(VERT[1], 0.7), EMIT, 10, 4); } // rastro do balanço
+  const pv = F.P(0, 29.6, zo), phi = 0.32, Lp = 32, bob = add(pv, scl(F.U, -Lp)), top = add(bob, scl(sub(pv, bob), 5.4 / Lp));
+  D.pv = pv;
+  D.pend = obj(pv, () => {
+    blob(pv, [1.5, 1.5, 1.5], ICO1, BRONZE, METAL);
+    chain((t) => lerp(pv, top, t), len(sub(top, pv)), 0.85, 0);
+    blob(bob, [2.2, 5.2, 5.2], ICO2, OLDC, OLD, 0.04, 2, rotXZ(0, 0, W.yaw)); // peso: disco de pedra esculpida
+    ring(bob, F.X, 5.15, 0.5, BRONZE, METAL, 36, 6);
+    for (const sg of [-1, 1]) { ring(add(bob, scl(F.X, sg * 1.75)), F.X, 3.3, 0.22, OLDD, OLD, 30, 5); ring(add(bob, scl(F.X, sg * 2.05)), F.X, 1.7, 0.2, OLDD, OLD, 24, 5); }
+  });
+  hot('imp.p', bob, 5.6, D.pend);
+  const sp = add(bob, scl(F.X, 2.6));
+  D.pedra = obj(sp, () => stoneAt(sp, 1), D.pend);
+  hot('imp.pedra', sp, 1.8, D.pedra, PEDRA(1));
+  D.rastro = obj(pv, () => { for (let j = 0; j < 9; j++) { const a = phi * (1 - (2 * (j + 1)) / 10); ring(add(pv, add(scl(F.U, -Lp * Math.cos(a)), scl(F.Z, -Lp * Math.sin(a)))), F.X, 0.55, 0.07, scl(VERT[1], 0.7), EMIT, 10, 4); } }); // rastro do balanço
   const oc = add(W.top, [0, 9, 0]), tilt = rotXZ(0.32, 0.2), RO = W.R + 6;
+  D.oc = oc;
   ring(oc, tilt([0, 1, 0]), RO, 0.09, scl(VERT[1], 0.6), EMIT + 0.7, 72, 4);
-  for (let j = 0; j < 6; j++) { const a = (j / 6) * TAU, s = rnd(2.2, 2.8); rockM(add(oc, tilt([Math.cos(a) * RO, 0, Math.sin(a) * RO])), [s * 1.3, s * 0.7, s * 1.1], [0.42, 0.66, 0.74], ROCK + 0.7); }
+  D.degraus = [[7.6, -0.7, ze - 4.5], [7.8, -1.7, ze - 9.8], [9.4, -2.3, ze - 14.6], [-7.6, -0.7, ze - 4.5], [-7.8, -1.7, ze - 9.8], [-9.4, -2.3, ze - 14.6]].map(([x, y, z]) => F.P(x, y, z)); // da borda até o lado do disco, sem tocá-lo
+  for (let j = 0; j < 6; j++) {
+    const a = (j / 6) * TAU, s = rnd(2.2, 2.8), c = add(oc, tilt([Math.cos(a) * RO, 0, Math.sin(a) * RO]));
+    const k = obj(c, () => rockM(c, [s * 1.3, s * 0.7, s * 1.1], [0.42, 0.66, 0.74], ROCK));
+    D.pedras.push({ k, c }); hot(`imp.r${j}`, c, 3.4, k);
+  }
 }
-function alaCalor(W) { // observatório partido: a tempestade engaiolada e o telescópio que mira a tempestade congelada
-  const F = W.F;
+function alaCalor(W) { // observatório partido: a tempestade engaiolada, as grades que conduzem, os braseiros frios e o telescópio
+  const F = W.F, D = (DY.cal = { raios: [], brasa: [] });
   for (let j = 0; j < 22; j++) {
     if (j % 7 === 3) continue;
     const a = ((j + 0.5) / 22) * TAU, r = 13.5, hh = j % 5 === 0 ? 0.7 : 1.25;
@@ -597,65 +967,113 @@ function alaCalor(W) { // observatório partido: a tempestade engaiolada e o tel
   }
   ring([W.x, W.h + 16.4, W.z], UP, 1.6, 0.4, BRASS, METAL, 20, 6);
   fcyl(F, [0, 0, 0], [0, 1, 0], 5.6, 22, OLDC, OLD);
-  for (let j = 0; j < 16; j++) { const a = (j / 16) * TAU; fcyl(F, [Math.cos(a) * 4.6, 1, Math.sin(a) * 4.6], [Math.cos(a) * 4.6, 11, Math.sin(a) * 4.6], 0.16, 5, IRON, METAL); }
-  for (const [y, r] of [[1.3, 0.25], [6, 0.18], [11, 0.3]]) ring(F.P(0, y, 0), UP, 4.6, r, IRON, METAL, 24, 5);
-  lathe(F.P(0, 11, 0), [[4.7, 0, 0, 0, IRON], [3.8, 1.6, 0, 0, IRON], [1.5, 2.8, 0, 0, IRON], [0.01, 3.1, 0, 0, IRON]], 20, 0, ID, METAL);
-  for (let j = 0; j < 11; j++) blob(F.P(rnd(-1.8, 1.8), 6.3 + rnd(-2.2, 2.2), rnd(-1.8, 1.8)), [rnd(1.6, 2.4), rnd(1.2, 1.8), rnd(1.6, 2.4)], ICO2, j % 3 ? [0.27, 0.23, 0.4] : [0.36, 0.32, 0.52], CLOUD, 0.15, j);
-  for (let j = 0; j < 7; j++) {
+  D.jaula = obj(F.P(0, 6, 0), () => {
+    for (let j = 0; j < 16; j++) { const a = (j / 16) * TAU; fcyl(F, [Math.cos(a) * 4.6, 1, Math.sin(a) * 4.6], [Math.cos(a) * 4.6, 11, Math.sin(a) * 4.6], 0.16, 5, IRON, METAL); }
+    for (const [y, r] of [[1.3, 0.25], [6, 0.18], [11, 0.3]]) ring(F.P(0, y, 0), UP, 4.6, r, IRON, METAL, 24, 5);
+    lathe(F.P(0, 11, 0), [[4.7, 0, 0, 0, IRON], [3.8, 1.6, 0, 0, IRON], [1.5, 2.8, 0, 0, IRON], [0.01, 3.1, 0, 0, IRON]], 20, 0, ID, METAL);
+  });
+  for (let j = 0; j < 8; j++) { const a = (j / 8) * TAU + 0.2; hot('cal.g', F.P(Math.cos(a) * 4.6, 5.5, Math.sin(a) * 4.6), 1.9, D.jaula); }
+  D.cacos = obj(F.P(0, 1.2, 0), () => { for (let j = 0; j < 14; j++) { const a = rnd(0, TAU), r = rnd(3.2, 5.4), p = F.P(Math.cos(a) * r, 1.15, Math.sin(a) * r); spike(p, add(p, [rnd(-1.4, 1.4), rnd(0.1, 0.5), rnd(-1.4, 1.4)]), rnd(0.12, 0.22), 4, [0.74, 0.86, 0.96], METAL); } });
+  D.nuvem = obj(F.P(0, 6.3, 0), () => { for (let j = 0; j < 11; j++) blob(F.P(rnd(-1.8, 1.8), 6.3 + rnd(-2.2, 2.2), rnd(-1.8, 1.8)), [rnd(1.6, 2.4), rnd(1.2, 1.8), rnd(1.6, 2.4)], ICO2, j % 3 ? [0.27, 0.23, 0.4] : [0.36, 0.32, 0.52], CLOUD, 0.15, j); });
+  hot('cal.t', F.P(0, 6.3, 0), 2.6, 0);
+  for (let g = 0; g < 3; g++) D.raios.push(novoObj(F.P(0, 6.3, 0)));
+  for (let j = 0; j < 7; j++) em(D.raios[j < 3 ? 0 : j < 5 ? 1 : 2], () => {
     const a = (j / 7) * TAU + rnd(-0.35, 0.35), ns = 3 + ((R() * 3) | 0), pts = [F.P(0, 6.3, 0)];
     let yy = 6.3;
     for (let q = 1; q <= ns; q++) { yy += rnd(-1.6, 1.6); const rr = 4.5 * (q / ns), lat = rnd(-0.9, 0.9); pts.push(F.P(Math.cos(a) * rr - Math.sin(a) * lat, yy, Math.sin(a) * rr + Math.cos(a) * lat)); }
     tube(pts, pts.map((_, k) => mix(0.28, 0.07, k / ns)), 4, [1, 0.86, 0.42], EMIT, true);
     if (j % 2) { const q = pts[1 + ((R() * (ns - 1)) | 0)]; tube([q, add(q, [rnd(-1, 1), rnd(-1.5, 1.5), rnd(-1, 1)])], [0.12, 0.04], 4, [1, 0.86, 0.42], EMIT, true); }
-  }
-  stoneAt(F.P(0, 9.4, 0), 2);
-  glow(F.P(0, 6.5, 0), 16, [1, 0.6, 0.3], 0.6); glow(F.P(0, 6.5, 0), 7, [0.6, 0.7, 1], 0.3);
+  });
+  const sp = F.P(0, 9.4, 0);
+  D.pedra = obj(sp, () => stoneAt(sp, 2));
+  hot('cal.pedra', sp, 1.8, D.pedra, PEDRA(2));
+  D.brilho = obj(F.P(0, 6.5, 0), () => { glow(F.P(0, 6.5, 0), 16, [1, 0.6, 0.3], 0.6); glow(F.P(0, 6.5, 0), 7, [0.6, 0.7, 1], 0.3); });
   const t0 = F.P(-8, 5.5, -6), dir = norm(sub(STORM, t0)), t1 = add(t0, scl(dir, 13)), tb = add(t0, scl(dir, -4));
   tube([tb, t0, t1], [0.9, 1.05, 1.35], 12, BRASS, METAL);
   for (const f of [0.15, 0.55, 0.9]) ring(lerp(tb, t1, f), dir, 1.25 + f * 0.25, 0.14, BRONZE, METAL, 18, 5);
   for (let j = 0; j < 3; j++) { const a = (j * TAU) / 3; cyl(t0, F.P(-8 + Math.cos(a) * 3, 0, -6 + Math.sin(a) * 3), 0.2, 5, BRONZE, METAL); }
+  D.gelo = obj(t1, () => { blob(t1, [1.45, 1.45, 0.5], ICO1, [0.8, 0.92, 1], METAL, 0, 0, rotXZ(0, 0, -Math.atan2(dir[0], dir[2]))); }); // a lente congelada
+  D.tel = obj(t1, () => { ring(t1, dir, 1.3, 0.12, [1, 0.62, 0.3], EMIT, 18, 4); glow(t1, 4, [1, 0.6, 0.3], 0.7); });
+  hot('cal.tel', lerp(t0, t1, 0.5), 2.6, 0);
+  for (const [i, [x, z]] of [[8.6, -3.6], [3.4, -9.4], [7.0, 6.2]].entries()) { // braseiros frios: cada um aguenta um fôlego de Calor
+    const b = F.P(x, 3.1, z);
+    for (let j = 0; j < 3; j++) { const a = (j * TAU) / 3 + 0.3; cyl(F.P(x + Math.cos(a) * 1.4, 0, z + Math.sin(a) * 1.4), add(b, [0, -0.3, 0]), 0.12, 4, BRONZE, METAL); }
+    lathe(b, [[0.01, -0.7, 0, 0, BRONZE], [1.2, -0.6, 0, 0, BRONZE], [1.6, 0.25, 0, 0, BRONZE], [1.45, 0.4, 0, 0, BRONZE], [1.0, -0.2, 0, 0, BRONZE], [0.01, -0.3, 0, 0, BRONZE]], 14, 0, ID, METAL);
+    for (let j = 0; j < 5; j++) rockM(add(b, [rnd(-0.6, 0.6), -0.1, rnd(-0.6, 0.6)]), [0.35, 0.22, 0.35], [0.18, 0.15, 0.16], PLAIN);
+    D.brasa.push(obj(b, () => { spike(add(b, [0, -0.1, 0]), add(b, [0, 2.1, 0]), 0.75, 6, [1, 0.5, 0.18], EMIT); spike(add(b, [0.1, -0.05, 0.1]), add(b, [0.1, 1.3, 0.1]), 0.4, 6, [1, 0.92, 0.6], EMIT); glow(add(b, [0, 1, 0]), 6, [1, 0.6, 0.3], 0.7); }));
+    hot(`cal.b${i}`, add(b, [0, 0.4, 0]), 1.9, 0);
+  }
 }
 function alaCoesao(W) { // a estátua explodida, parada no instante da ruptura; a pedra é o coração dela
-  const F = W.F, K = 1.45, ex = 1.8, yr = rotXZ(0, 0, W.yaw), c0 = F.P(0, 13.4 * K, 0);
+  const F = W.F, K = 1.45, ex = 1.8, yr = rotXZ(0, 0, W.yaw), c0 = F.P(0, 13.4 * K, 0), D = (DY.coe = { F, c0, partes: [], fenda: [], rolo: [], ferr: [] });
   fbox(F, 0, 1, 0, 3.4 * K, 1, 3.4 * K, OLDC, OLD);
   lathe(F.P(0, 2, 0), [[3 * K, 0, 0.05, 0.1, OLDC], [2.7 * K, 2 * K, 0.08, 0.4, OLDC], [2.2 * K, 3.4 * K, 0.12, 0.8, OLDC], [0.01, 3.2 * K, 0, 0, OLDC]], 18, 4.4, ID, OLD); // pés e barra do manto, ainda presos
-  const X = (x, y, z) => add(c0, scl(sub(F.P(x * K, y * K, z * K), c0), ex));
-  const piece = (x, y, z, s, col = OLDC) => { const m = ph(), r = comp(yr, rotXZ(rnd(-0.45, 0.45), rnd(-0.45, 0.45))); blob(X(x, y, z), scl(s, K), ICO2, col, OLD + m, 0.06, x + y, r); return [m, r]; };
-  const seg = (a, b, r0, r1) => tube([X(...a), X(...b)], [r0 * K, r1 * K], 9, OLDC, OLD + ph(), true);
-  const [hm, hr] = piece(0, 19.0, 0, [1.3, 1.6, 1.4]); // cabeça
-  rbox(add(X(0, 19.0, 0), hr([0, -0.1, 1.35 * K])), 0.2 * K, 0.45 * K, 0.3 * K, hr, OLDC, OLD + hm);
+  const X = (x, y, z) => add(c0, scl(sub(F.P(x * K, y * K, z * K), c0), ex)), A = (x, y, z) => F.P(x * K, y * K, z * K);
+  const piece = (x, y, z, s, col = OLDC, mais) => { // cada pedaço é uma peça: volta ao lugar quando a estátua se refaz
+    let ra = 0, rb = 0;
+    const k = obj(X(x, y, z), () => { const m = ph(); ra = rnd(-0.45, 0.45); rb = rnd(-0.45, 0.45); const r = comp(yr, rotXZ(ra, rb)); blob(X(x, y, z), scl(s, K), ICO2, col, OLD + m, 0.06, x + y, r); mais?.(m, r); });
+    D.partes.push({ k, d: sub(A(x, y, z), X(x, y, z)), p: X(x, y, z), C: mul4(mR(yr([1, 0, 0]), -ra), mR(yr([0, 0, 1]), -rb)) }); return k;
+  };
+  const seg = (a, b, r0, r1) => { const k = obj(lerp(X(...a), X(...b), 0.5), () => tube([X(...a), X(...b)], [r0 * K, r1 * K], 9, OLDC, OLD + ph(), true)); D.partes.push({ k, d: sub(lerp(A(...a), A(...b), 0.5), lerp(X(...a), X(...b), 0.5)) }); };
+  piece(0, 19.0, 0, [1.3, 1.6, 1.4], OLDC, (hm, hr) => rbox(add(X(0, 19.0, 0), hr([0, -0.1, 1.35 * K])), 0.2 * K, 0.45 * K, 0.3 * K, hr, OLDC, OLD + hm)); // cabeça
   piece(0, 17.1, 0, [0.7, 0.6, 0.7]);
   piece(-1.5, 13.6, 0, [1.3, 2.6, 1.3]); piece(1.5, 13.6, 0, [1.3, 2.6, 1.3]); // tronco rachado ao meio
-  piece(0, 9.8, 0, [2.2, 1.4, 1.6], OLDD);
-  piece(0, 7.0, 0, [2.5, 1.5, 2.1]); // saia do manto
+  piece(0, 9.2, 0, [2.3, 2.2, 1.7], OLDD);
+  piece(0, 6.2, 0, [2.6, 2.1, 2.2]); // saia do manto (assenta na barra presa ao pedestal)
   for (const sx of [-1, 1]) piece(sx * 2.9, 15.9, 0, [1.05, 0.9, 1]);
-  seg([-3.2, 15.2, 0], [-3.5, 12.5, 0.4], 0.75, 0.62); seg([-3.5, 12.0, 0.6], [-3.0, 9.9, 1.6], 0.6, 0.5); piece(-2.9, 9.3, 2.0, [0.7, 0.5, 0.9]); // braço que pende
-  seg([3.4, 15.6, 0.3], [4.8, 15.0, 2.4], 0.75, 0.62); seg([5.2, 15.0, 3.0], [6.2, 15.6, 5.2], 0.6, 0.5); piece(6.5, 15.8, 6.1, [0.65, 0.5, 0.95]); // braço estendido para a frente
-  for (let j = 0; j < 22; j++) { const d = norm([rnd(-1, 1), rnd(-0.8, 0.8), rnd(-1, 1)]); rockM(add(c0, scl(d, rnd(5, 17))), [rnd(0.25, 0.5), rnd(0.2, 0.4), rnd(0.25, 0.45)], OLDC, OLD + ph()); }
-  stoneAt(c0, 3);
+  seg([-3.2, 15.2, 0], [-3.5, 12.5, 0.4], 0.75, 0.62); seg([-3.5, 12.5, 0.4], [-3.0, 9.9, 1.6], 0.6, 0.5); piece(-2.9, 9.3, 2.0, [0.7, 0.5, 0.9]); // braço que pende
+  seg([3.4, 15.6, 0.3], [4.8, 15.2, 2.4], 0.75, 0.62); seg([4.8, 15.2, 2.4], [6.2, 14.9, 4.5], 0.62, 0.5); piece(6.5, 14.8, 5.2, [0.65, 0.5, 0.95]); // braço estendido para a frente
+  D.halo = obj(c0, () => { for (let j = 0; j < 22; j++) { const d = norm([rnd(-1, 1), rnd(-0.8, 0.8), rnd(-1, 1)]); rockM(add(c0, scl(d, rnd(5, 17))), [rnd(0.25, 0.5), rnd(0.2, 0.4), rnd(0.25, 0.45)], OLDC, OLD + ph()); } });
+  D.pedra = obj(c0, () => stoneAt(c0, 3));
+  hot('coe.pedra', c0, 1.9, D.pedra, PEDRA(3));
+  const saia = X(0, 6.2, 0), braco = X(-2.9, 9.3, 2.0), cab = X(0, 19.0, 0), postes = [];
+  for (const [p, r] of [[cab, 2.6], [saia, 3.0], [braco, 1.9], [X(6.5, 14.8, 5.2), 1.6]]) hot('coe.frag', p, r, 0);
+  for (const p of [X(-1.5, 13.6, 0), X(1.5, 13.6, 0)]) hot('coe.peito', p, 2.6, 0);
+  hot('coe.peito', c0, 2.0, 0);
   for (let j = 0; j < 3; j++) {
-    const a = (j * TAU) / 3 + 0.5, A = F.P(Math.cos(a) * (W.R - 5), 2.6, Math.sin(a) * (W.R - 5)), B = add(c0, [Math.cos(a) * 7, rnd(-4, -1), Math.sin(a) * 7]);
+    const a = (j * TAU) / 3 + 0.5;
     fbox(F, Math.cos(a) * (W.R - 5), 1.3, Math.sin(a) * (W.R - 5), 0.7, 1.3, 0.7, OLDC, OLD);
-    chain((t) => add(lerp(A, B, t), [0, Math.sin(Math.PI * t) * 3, 0]), len(sub(B, A)) * 1.05, 0.26, 0.15);
+    ring(F.P(Math.cos(a) * (W.R - 5), 2.75, Math.sin(a) * (W.R - 5)), UP, 0.55, 0.16, IRON, METAL, 12, 5); // argola
+    postes.push(F.P(Math.cos(a) * (W.R - 5), 2.9, Math.sin(a) * (W.R - 5)));
+    hot('coe.pilar', F.P(Math.cos(a) * (W.R - 5), 1.4, Math.sin(a) * (W.R - 5)), 1.6, 0);
   }
+  // as cinco fendas onde cabe uma corrente (EN.FENDAS): chão–saia, saia–peito, chão–braço, braço–cabeça, cabeça–peito
+  [[postes[0], saia], [saia, c0], [postes[1], braco], [braco, cab], [cab, c0]].forEach(([p, q], i) => {
+    const L = len(sub(q, p)), mid = lerp(p, q, 0.5);
+    D.fenda.push(obj(mid, () => chain((t) => add(lerp(p, q, t), [0, -Math.sin(Math.PI * t) * Math.min(1.6, L * 0.08), 0]), L * 1.02, 0.26, 0.12)));
+    hot(`coe.f${i}`, add(mid, [0, -0.8, 0]), 2.1, 0);
+  });
+  [1.25, 2.05, 3.25, 5.95].forEach((b, i) => { // correntes soltas, enroladas no chão
+    const c = F.P(Math.cos(b) * 10.5, 0.28, Math.sin(b) * 10.5);
+    D.rolo.push(obj(c, () => chain((t) => add(c, [Math.cos(t * 4 * Math.PI + b) * (0.5 + 1.2 * t), t * 0.12, Math.sin(t * 4 * Math.PI + b) * (0.5 + 1.2 * t)]), 12, 0.26, 0)));
+    D.ferr.push(obj(c, () => { for (let j = 0; j < 4; j++) blob(add(c, [rnd(-1, 1), -0.24, rnd(-1, 1)]), [rnd(0.5, 0.9) * 1.5, rnd(0.15, 0.3) * 0.2, rnd(0.5, 0.9) * 1.5], ICO1, [0.45, 0.24, 0.15], PLAIN, 0.3, j + i); })); // manchas de ferrugem
+    hot(`coe.c${i}`, add(c, [0, 0.3, 0]), 1.9, D.rolo[i]); hot(`coe.c${i}`, add(c, [0, 0.3, 0]), 1.9, D.ferr[i]);
+  });
   rimShelves(W, [Math.PI * 1.2, Math.PI * 1.8]);
 }
-function alaLuz(W) { // seis lampiões, um só aceso; dois espelhos levam o feixe até a porta de luz que guarda a pedra
-  const F = W.F, gz = -(W.R - 6), lit = 1, lamps = [], LC = [1, 0.88, 0.5];
+const LKIND = ['vidro', 'bronze', 'ferro', 'vidro', 'bronze', 'ferro'], KCOL = { bronze: BRONZE, ferro: IRON, vidro: [0.6, 0.84, 0.9] }; // o metal de cada lampião (EN)
+function alaLuz(W) { // seis lampiões, um só aceso; dois espelhos guardam luz; com os seis acesos, o feixe abre a porta de luz
+  const F = W.F, gz = -(W.R - 6), lit = 1, lamps = [], LC = [1, 0.88, 0.5], D = (DY.luz = { chama: [], vidro: [], esp: [], contas: [[], []] });
   for (const sx of [-1, 1]) fbox(F, sx * 3.4, 5, gz, 0.9, 5, 0.9, OLDC, OLD);
   fbox(F, 0, 10.6, gz, 4.6, 0.7, 1.1, OLDC, OLD);
-  for (let j = 0; j < 9; j++) fbox(F, -2.4 + j * 0.6, 5, gz, 0.07, 4.9, 0.07, [1, 0.93, 0.66], EMIT);
-  glow(F.P(0, 5, gz), 10, VERT[4], 0.4);
-  fbox(F, 0, 0.6, gz - 2.6, 1, 0.6, 1, OLDC, OLD); stoneAt(F.P(0, 2.3, gz - 2.6), 4);
+  D.topo = F.P(0, 9.9, gz);
+  D.grade = obj(D.topo, () => { for (let j = 0; j < 9; j++) fbox(F, -2.4 + j * 0.6, 5, gz, 0.07, 4.9, 0.07, [1, 0.93, 0.66], EMIT); });
+  D.gradeLuz = obj(F.P(0, 5, gz), () => glow(F.P(0, 5, gz), 10, VERT[4], 0.4));
+  hot('luz.porta', F.P(0, 5, gz), 4.2, 0, (S) => !EN.resolvida(S, 4));
+  fbox(F, 0, 0.6, gz - 2.6, 1, 0.6, 1, OLDC, OLD);
+  const sp = F.P(0, 2.3, gz - 2.6);
+  D.pedra = obj(sp, () => stoneAt(sp, 4));
+  hot('luz.pedra', sp, 1.8, D.pedra, PEDRA(4));
   for (let j = 0; j < 6; j++) {
-    const a = (j / 6) * TAU + 0.3, x = Math.cos(a) * 11, z = Math.sin(a) * 11 + 1, on = true, c = F.P(x, 7.4, z);
+    const a = (j / 6) * TAU + 0.3, x = Math.cos(a) * 11, z = Math.sin(a) * 11 + 1, c = F.P(x, 7.4, z), mc = KCOL[LKIND[j]];
     fbox(F, x, 0.35, z, 0.8, 0.35, 0.8, OLDC, OLD);
-    fcyl(F, [x, 0.7, z], [x, 6.45, z], 0.28, 8, IRON, METAL);
-    fbox(F, x, 6.4, z, 0.85, 0.06, 0.85, IRON, METAL);
-    for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) fcyl(F, [x + dx * 0.78, 6.4, z + dz * 0.78], [x + dx * 0.78, 8.4, z + dz * 0.78], 0.07, 4, IRON, METAL);
-    spike(F.P(x, 8.4, z), F.P(x, 9.7, z), 1.1, 4, IRON, METAL);
-    if (on) { spike(F.P(x, 6.5, z), F.P(x, 8.2, z), 0.5, 6, [1, 0.62, 0.22], EMIT); spike(F.P(x, 6.5, z + 0.12), F.P(x, 7.6, z + 0.12), 0.27, 6, [1, 0.97, 0.75], EMIT); glow(c, j === lit ? 10 : 6, LC, j === lit ? 0.9 : 0.5); }
-    else box(c, scl(F.X, 0.74), scl(F.U, 0.95), scl(F.Z, 0.74), [0.46, 0.56, 0.7], METAL);
+    fcyl(F, [x, 0.7, z], [x, 6.45, z], 0.28, 8, mc, METAL);
+    fbox(F, x, 6.4, z, 0.85, 0.06, 0.85, mc, METAL);
+    for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) fcyl(F, [x + dx * 0.78, 6.4, z + dz * 0.78], [x + dx * 0.78, 8.4, z + dz * 0.78], 0.07, 4, mc, METAL);
+    spike(F.P(x, 8.4, z), F.P(x, 9.7, z), 1.1, 4, mc, METAL);
+    D.chama.push(obj(c, () => { spike(F.P(x, 6.5, z), F.P(x, 8.2, z), 0.5, 6, [1, 0.62, 0.22], EMIT); spike(F.P(x, 6.5, z + 0.12), F.P(x, 7.6, z + 0.12), 0.27, 6, [1, 0.97, 0.75], EMIT); glow(c, 7, LC, 0.65); }));
+    D.vidro.push(obj(c, () => box(c, scl(F.X, 0.74), scl(F.U, 0.95), scl(F.Z, 0.74), [0.46, 0.56, 0.7], METAL)));
+    hot(`luz.l${j}`, c, 1.7, 0);
     lamps.push(c);
   }
   const mp = [[-7, 3], [3, -10]].map(([x, z]) => F.P(x, 7.4, z)), path = [lamps[lit], ...mp, F.P(0, 5, gz)];
@@ -663,32 +1081,47 @@ function alaLuz(W) { // seis lampiões, um só aceso; dois espelhos levam o feix
     const n = norm(add(norm(sub(path[i], m)), norm(sub(path[i + 2], m)))), rot = rotXZ(0, 0, Math.atan2(-n[0], n[2])), P2 = (px, py, pz) => add(m, rot([px, py, pz]));
     rbox(P2(0, -7.0, 0), 3.3, 0.4, 1.4, rot, OLDC, OLD);
     rbox(P2(0, 0, 0), 3.5, 6.7, 0.38, rot, BRASS, METAL); // moldura dourada
-    for (const sz of [-1, 1]) {
-      rbox(P2(0, 0, sz * 0.4), 3.0, 6.1, 0.05, rot, [0.72, 0.9, 1], EMIT); // face do espelho
-      const g = comp(rot, rotXZ(0, 0.6));
-      rbox(P2(-0.7, 0.8, sz * 0.47), 0.4, 4.6, 0.02, g, [1, 1, 1], EMIT); rbox(P2(0.7, -0.5, sz * 0.47), 0.17, 3.5, 0.02, g, [1, 1, 1], EMIT);
-    }
+    const [ka, kb] = i ? ['ferro', 'vidro'] : ['bronze', 'ferro']; // o que a moldura imita (Lei da Semelhança)
+    for (const [sx, kk] of [[-1.6, ka], [1.6, kb]]) { blob(P2(sx, 6.95, 0), [0.62, 0.62, 0.62], ICO1, KCOL[kk], METAL); ring(P2(sx, 6.95, 0), rot([0, 0, 1]), 0.66, 0.1, BRASS, METAL, 14, 4); }
+    D.esp.push(obj(m, () => {
+      for (const sz of [-1, 1]) {
+        rbox(P2(0, 0, sz * 0.4), 3.0, 6.1, 0.05, rot, [0.72, 0.9, 1], EMIT); // face do espelho
+        const g = comp(rot, rotXZ(0, 0.6));
+        rbox(P2(-0.7, 0.8, sz * 0.47), 0.4, 4.6, 0.02, g, [1, 1, 1], EMIT); rbox(P2(0.7, -0.5, sz * 0.47), 0.17, 3.5, 0.02, g, [1, 1, 1], EMIT);
+      }
+    }));
+    for (let b = 0; b < 3; b++) for (const sz of [-1, 1]) { const q = P2(-1.2 + b * 1.2, -6.45, sz * 1.0); D.contas[i].push(obj(q, () => { blob(q, [0.32, 0.32, 0.32], ICO1, [1, 0.95, 0.7], EMIT); glow(q, 1.6, LC, 0.6); })); }
+    hot(`luz.m${i}`, m, 3.6, 0);
   });
-  for (let i = 0; i < 3; i++) cyl(path[i], path[i + 1], 0.32, 6, [1, 0.9, 0.55], EMIT);
+  D.feixe = obj(path[0], () => { for (let i = 0; i < 3; i++) cyl(path[i], path[i + 1], 0.32, 6, [1, 0.9, 0.55], EMIT); });
   rimShelves(W, [Math.PI * 1.2, Math.PI * 1.8]);
 }
 function alaEco(W) { // o arquivo redondo: estantes de livros em branco, o púlpito com o último livro que lembra
-  const F = W.F;
+  const F = W.F, D = (DY.eco = { est: [], luz: [] }), ALVOS = [10, 13, 7];
   for (let j = 0; j < 16; j++) {
     const a = (j / 16) * TAU, lx = Math.cos(a), lz = Math.sin(a);
     if (lz > 0.8) continue;
-    const yaw = W.yaw + Math.atan2(lx, -lz), tl = j % 5 === 2 ? rnd(0.08, 0.18) : 0;
-    bookcase(F.P(lx * 12.5, 0, lz * 12.5), comp(rotXZ(0, 0, yaw), rotXZ(tl, 0)), 4.8, 12, 1.3, 7, 0, true, 0.06);
+    const yaw = W.yaw + Math.atan2(lx, -lz), tl = j % 5 === 2 ? rnd(0.08, 0.18) : 0, i = ALVOS.indexOf(j), b = F.P(lx * 12.5, 0, lz * 12.5);
+    const fazer = () => bookcase(b, comp(rotXZ(0, 0, yaw), rotXZ(tl, 0)), 4.8, 12, 1.3, 7, 0, true, 0.06);
+    if (i < 0) { fazer(); continue; }
+    const cc = F.P(lx * 12, 6, lz * 12);
+    D.est[i] = obj(cc, fazer); D.luz[i] = obj(cc, () => glow(F.P(lx * 11, 6, lz * 11), 9, VERT[5], 0.5));
+    hot(`eco.e${i}`, cc, 3.4, 0);
   }
   lathe(F.P(0, 0, 0), [[1.6, 0, 0, 0, OLDC], [1.3, 0.6, 0, 0, OLDC], [0.7, 1.2, 0, 0, OLDC], [0.6, 3.4, 0, 0, OLDC], [1.1, 3.9, 0, 0, OLDC], [0.01, 4, 0, 0, OLDC]], 14, 1, ID, OLD);
   const lr = comp(rotXZ(0, 0, W.yaw), rotXZ(-0.35, 0));
   rbox(F.P(0, 4.2, 0), 1.6, 0.18, 1.1, lr, OLDD, OLD);
-  obook(add(F.P(0, 4.42, 0), lr([0, 0.05, 0])), 1.5, comp(lr, rotXZ(0, Math.PI / 2)), [0.44, 0.26, 0.58], 0, 1.25, [0.8, 0.68, 0.98], EMIT);
-  glow(F.P(0, 5, 0), 6, VERT[5], 0.35);
-  stoneAt(F.P(0, 7.4, 0), 5);
+  D.livro = obj(F.P(0, 4.5, 0), () => { obook(add(F.P(0, 4.42, 0), lr([0, 0.05, 0])), 1.5, comp(lr, rotXZ(0, Math.PI / 2)), [0.44, 0.26, 0.58], 0, 1.25, [0.8, 0.68, 0.98], EMIT); glow(F.P(0, 5, 0), 6, VERT[5], 0.35); });
+  hot('eco.livro', F.P(0, 4.6, 0), 1.9, 0);
+  const sp = F.P(0, 7.4, 0);
+  D.pedra = obj(sp, () => stoneAt(sp, 5));
+  hot('eco.pedra', sp, 1.8, D.pedra, PEDRA(5));
   for (let j = 0; j < 44; j++) { const a = rnd(0, TAU), r = rnd(3, 9.5), p = F.P(Math.cos(a) * r, rnd(3, 15), Math.sin(a) * r); if (nearCam(p, 5)) continue; if (j % 3) fbook(p, rnd(0.7, 1.2), rrot(), pick(BLANK), ph()); else page(p, rnd(0.5, 0.8), rrot(), ph()); }
 }
-[alaPeso, alaImpeto, alaCalor, alaCoesao, alaLuz, alaEco].forEach((f, k) => { const W = WINGS[k]; dress(W.isl); stela(W); f(W); });
+const RN_ALA = [5506, 7420, 7591, 7912, 8742, 9410]; // onde o sorteio original estava ao começar cada ala (o resto do mapa não muda)
+[alaPeso, alaImpeto, alaCalor, alaCoesao, alaLuz, alaEco].forEach((f, k) => { const W = WINGS[k]; rsync(RN_ALA[k]); dress(W.isl); stela(W); f(W); });
+rsync(16892);
+if (OBJS.length > 192) throw new Error('objetos demais: ' + OBJS.length);
 
 // ---------------- fragmentos da biblioteca à deriva ----------------
 for (let j = 0, tries = 0; j < 9 && tries < 2000; tries++) {
@@ -767,6 +1200,81 @@ for (let j = 0; j < 60; j++) { const a = R() * TAU, r = rnd(380, 700), s = rnd(3
   for (let k = 0; k < 5; k++) { const s = add(C, [rnd(-240, 240), rnd(-40, 80), rnd(-50, 50)]); bolt(s, add(s, [rnd(-60, 60), rnd(-120, -60), 0]), 1.6, 5, 14, 30); }
 }
 
+// ---------------- o estado dos enigmas vira pose: a cada quadro, cada peça vai suave até onde o estado manda ----------------
+const on = (key, v, rate = 2) => sm(key, v ? 1 : 0, rate);
+function poser(S, t) {
+  const sumir = (k, key, v, rate = 2) => { OBJS[k].vis = on(key, v, rate); };
+  const tom = (k, mul, add = 0) => { OBJS[k].k = [mul[0], mul[1], mul[2], add]; };
+  { // Peso: a balança pende para o lado mais pesado (iguais: nivelada)
+    const D = DY.peso, w = S.peso, F = D.F, dif = w.L - (1 + w.r), th = sm('peso.th', 0.24 * Math.sign(dif), 0.9), Rb = about(D.PV, mR(F.Z, th));
+    OBJS[D.trave].M = Rb;
+    D.prato.forEach((k, i) => { OBJS[k].M = mT(sub(xf(Rb, D.e0[i]), D.e0[i])); });
+    D.ing.forEach((k, i) => sumir(k, `peso.i${i}`, i < w.L, 1.5)); // o Peso sorvido some do lingote (vira anel no outro prato)
+    D.aneis.forEach((k, i) => sumir(k, `peso.a${i}`, w.r > i, 3));
+    sumir(D.pedra, 'peso.pd', !S.pedras[0]);
+    for (const [k, key, v, h] of [[D.col, 'peso.col', w.col, 5], [D.liv, 'peso.liv', w.liv, 4.5]]) { const f = on(key, !v, 0.7); OBJS[k].M = mT([0, f * (h + Math.sin(t * 0.7 + h) * 0.5), 0]); }
+  }
+  { // Ímpeto: o pêndulo balança conforme o Ímpeto; pedras paradas deslizam para os degraus; as arremessadas somem no vazio
+    const D = DY.imp, w = S.impeto, F = D.F, amp = sm('imp.amp', 0.16 * w.p, 0.6);
+    OBJS[D.pend].M = about(D.pv, mR(F.X, amp * Math.sin(t * 1.05)));
+    sumir(D.rastro, 'imp.ras', w.p > 0); sumir(D.pedra, 'imp.pd', !S.pedras[1]);
+    const Mo = about(WINGS[1].top, mR(UP, -0.1 * t)), paradas = w.r.map((v, j) => (v === 0 ? j : -1)).filter((j) => j >= 0);
+    D.pedras.forEach(({ k, c }, j) => {
+      const s = paradas.indexOf(j), fs = on(`imp.s${j}`, s >= 0, 1.4), ft = on(`imp.t${j}`, w.r[j] < 0, 0.6);
+      if (s >= 0) SMV[`imp.slot${j}`] = s;
+      const slot = D.degraus[SMV[`imp.slot${j}`] ?? 0], fora = norm(sub(xf(Mo, c), D.oc));
+      let M = mLerp(Mo, mT(sub(slot, c)), fs);
+      if (ft > 0.001) M = mul4(mT(add(scl(fora, ft * 70), [0, ft * 30, 0])), M);
+      OBJS[k].M = M; OBJS[k].vis = 1 - sstep(0.4, 1, ft);
+    });
+  }
+  { // Calor: cada fôlego tirado apaga um feixe de raios; sem Calor, as grades gelam e quebram
+    const D = DY.cal, w = S.calor, frio = on('cal.frio', w.t === 0, 1), gelo = on('cal.gelo', w.g <= 0, 1);
+    D.raios.forEach((k, g) => sumir(k, `cal.r${g}`, w.t > g, 2.5));
+    OBJS[D.brilho].vis = sm('cal.bri', w.t / 3, 1.5);
+    tom(D.nuvem, [1 - 0.3 * frio, 1 - 0.05 * frio, 1 + 0.25 * frio], 0.06 * frio); // fria: azul-gelo
+    tom(D.jaula, [1 + 1.0 * gelo, 1 + 1.25 * gelo, 1 + 1.55 * gelo], 0.07 * gelo);
+    sumir(D.jaula, 'cal.jau', w.g >= 0, 3); sumir(D.cacos, 'cal.cac', w.g < 0, 3);
+    D.brasa.forEach((k, i) => sumir(k, `cal.b${i}`, w.b[i], 3));
+    sumir(D.tel, 'cal.tel', w.tel); sumir(D.gelo, 'cal.gel', !w.tel);
+    sumir(D.pedra, 'cal.pd', !S.pedras[2]);
+  }
+  { // Coesão: as correntes aparecem nas fendas; com o peito cheio, os pedaços voltam ao lugar e a pedra sai
+    const D = DY.coe, w = S.coesao, ok = w.peito >= 2, f = sm('coe.f', ok ? 1 : w.peito * 0.14, 0.5);
+    for (const { k, d, p, C } of D.partes) OBJS[k].M = C ? mul4(mT(scl(d, f)), about(p, mLerp(M4I(), C, f))) : mT(scl(d, f)); // segmentos dos braços não giram
+    OBJS[D.halo].M = about(D.c0, mS3([1 - 0.85 * f, 1 - 0.85 * f, 1 - 0.85 * f]));
+    D.fenda.forEach((k, i) => sumir(k, `coe.f${i}`, w.c.includes(i + 1) && !ok, 3));
+    D.rolo.forEach((k, i) => sumir(k, `coe.r${i}`, w.c[i] === 0, 3));
+    D.ferr.forEach((k, i) => sumir(k, `coe.x${i}`, w.c[i] < 0, 3));
+    const fp = on('coe.sai', ok, 0.8);
+    OBJS[D.pedra].M = mT(scl(D.F.Z, 5 * fp)); sumir(D.pedra, 'coe.pd', !S.pedras[3]);
+  }
+  { // Luz: chama nos acesos, vidro escuro nos apagados; o espelho brilha conforme o que guarda; os seis acesos abrem a grade
+    const D = DY.luz, w = S.luz, ok = w.l.every(Boolean), ab = on('luz.ab', ok, 0.8);
+    D.chama.forEach((k, i) => sumir(k, `luz.c${i}`, w.l[i], 3)); D.vidro.forEach((k, i) => sumir(k, `luz.v${i}`, !w.l[i], 3));
+    D.esp.forEach((k, i) => { const b = sm(`luz.e${i}`, w.m[i] ? 0.55 + 0.15 * w.m[i] : 0.22, 2); tom(k, [b, b, b]); });
+    D.contas.forEach((cs, i) => cs.forEach((k, j) => sumir(k, `luz.k${i}.${j}`, w.m[i] > (j >> 1), 3)));
+    OBJS[D.grade].M = about(D.topo, mS3([1, 1 - 0.97 * ab, 1])); sumir(D.gradeLuz, 'luz.gl', !ok, 1);
+    sumir(D.feixe, 'luz.fx', ok, 1.2); sumir(D.pedra, 'luz.pd', !S.pedras[4]);
+  }
+  { // Eco: o livro lido fica pálido; a estante que recebeu a memória brilha; a pedra aparece
+    const D = DY.eco, w = S.eco, b = sm('eco.liv', w.livro ? 1 : 0.32, 1.5);
+    tom(D.livro, [b, b, b]);
+    D.est.forEach((k, i) => { const g = on(`eco.g${i}`, w.gravado === i, 1); tom(k, [1 + 0.1 * g, 1 - 0.02 * g, 1 + 0.5 * g], 0.22 * g); sumir(D.luz[i], `eco.l${i}`, w.gravado === i, 1); });
+    sumir(D.pedra, 'eco.pd', w.gravado >= 0 && !S.pedras[5], 1);
+  }
+  { // Porta: encaixes acesos; com as seis, o raio acende e some, e as folhas deslizam para dentro dos pilares
+    const D = DY.porta, aberta = EN.portaAberta(S), f = on('porta.f', aberta, 0.35);
+    D.PPORTA.forEach((k, i) => sumir(k, `porta.p${i}`, S.pedras[i] === 2, 3));
+    D.SOCK.forEach((k, i) => tom(k, [1, 1, 1], on(`porta.s${i}`, S.pedras[i] === 2, 3) * 0.6));
+    const raio = Math.sin(Math.PI * Math.min(f * 2.2, 1));
+    tom(D.RAIO, [1, 1, 1], raio * 1.4); OBJS[D.RAIO].vis = 1 - sstep(0.45, 0.6, f);
+    const g = sstep(0.5, 1, f);
+    D.FOLHA.forEach((k, i) => { OBJS[k].M = mT([(i ? 1 : -1) * 5.6 * g, g * (0.8 + Math.sin(t * 0.9 + i) * 0.15), 3.2 * g]); }); // Ermas de Peso: flutuam para fora
+    sumir(D.ALEM, 'porta.alem', f > 0.6, 0.6);
+  }
+}
+
 const WORLD_COUNT = I.length;
 
 // ---------------- WebGPU ----------------
@@ -804,7 +1312,10 @@ const SCENE = COMMON + /* wgsl */ `
 @group(0) @binding(1) var shT: texture_depth_2d;
 @group(0) @binding(2) var shS: sampler_comparison;
 const ORB = vec3f(${ORB.map((v) => v.toFixed(3)).join(', ')});
-struct VI { @location(0) p: vec3f, @location(1) n: vec3f, @location(2) c: vec3f, @location(3) m: f32 };
+struct VI { @location(0) p: vec3f, @location(1) n: vec3f, @location(2) c: vec3f, @location(3) m: f32, @location(4) o: f32 };
+// peças dos enigmas: matriz e cor (rgb multiplica, a soma) por objeto; o 0 é o mundo parado
+struct OB { m: mat4x4f, k: vec4f };
+@group(0) @binding(3) var<uniform> obs: array<OB, 192>;
 struct VO { @builtin(position) pos: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) c: vec3f, @location(3) @interpolate(flat) m: f32 };
 struct PN { p: vec3f, n: vec3f };
 // fração do material: 0 parado; folhagem balança; metal (correntes) ondula pela posição;
@@ -820,11 +1331,16 @@ fn anim(p: vec3f, n: vec3f, m: f32) -> PN {
   }
   return PN(p + vec3f(sin(t * 0.37 + w * 53.0) * 0.45, sin(t * 0.55 + w * 31.0) * 1.0, cos(t * 0.31 + w * 17.0) * 0.45), n);
 }
-@vertex fn vs(v: VI) -> VO {
-  var o: VO; let a = anim(v.p, v.n, v.m);
-  o.pos = u.vp * vec4f(a.p, 1.0); o.wp = a.p; o.n = a.n; o.c = v.c; o.m = v.m; return o;
+fn place(v: VI) -> PN {
+  if (v.o < 0.5) { return PN(v.p, v.n); }
+  let M = obs[u32(v.o + 0.5)].m; let n = (M * vec4f(v.n, 0.0)).xyz; let l = length(n);
+  return PN((M * vec4f(v.p, 1.0)).xyz, select(v.n, n / max(l, 1e-6), l > 1e-6));
 }
-@vertex fn vsShadow(v: VI) -> @builtin(position) vec4f { return u.lvp * vec4f(anim(v.p, v.n, v.m).p, 1.0); }
+@vertex fn vs(v: VI) -> VO {
+  var o: VO; let q = place(v); let a = anim(q.p, q.n, v.m); let k = obs[u32(v.o + 0.5)].k;
+  o.pos = u.vp * vec4f(a.p, 1.0); o.wp = a.p; o.n = a.n; o.c = v.c * k.rgb + vec3f(k.a); o.m = v.m; return o;
+}
+@vertex fn vsShadow(v: VI) -> @builtin(position) vec4f { let q = place(v); return u.lvp * vec4f(anim(q.p, q.n, v.m).p, 1.0); }
 fn shadow(wp: vec3f, n: vec3f) -> f32 {
   let lp = u.lvp * vec4f(wp + n * 0.18, 1.0);
   let uv = vec2f(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
@@ -1097,12 +1613,15 @@ const mScene = shaderModule(SCENE, 'scene'), mComp = shaderModule(COMP, 'comp'),
 const pAA = device.createRenderPipeline({ layout: 'auto', vertex: { module: mAA, entryPoint: 'vsFull' }, fragment: { module: mAA, entryPoint: 'fsAA', targets: [{ format: FMT }] }, primitive: { topology: 'triangle-list' } });
 const aaSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
 const mkBuf = (data, usage) => { const b = device.createBuffer({ size: Math.max(64, data.byteLength), usage: usage | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, data); return b; };
+const obuf = mkBuf(new Float32Array(OB), GPUBufferUsage.VERTEX);
 const vbuf = mkBuf(new Float32Array(V), GPUBufferUsage.VERTEX), ibuf = mkBuf(new Uint32Array(I), GPUBufferUsage.INDEX);
-const gbuf = mkBuf(new Float32Array(GLOW), GPUBufferUsage.VERTEX);
+const GLOWF = new Float32Array(GLOW.length + 96 * 8), gbuf = mkBuf(GLOWF, GPUBufferUsage.VERTEX); let NGLOW = GLOW.length / 8;
+const OBF = new Float32Array(192 * 20), objbuf = device.createBuffer({ size: OBF.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 const sbuf = mkBuf(new Float32Array(SMOKE), GPUBufferUsage.VERTEX), NSMOKE = SMOKE.length / 4;
 const ubuf = device.createBuffer({ size: 320, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
 const VL = [{ arrayStride: 40, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'float32x3' }, { shaderLocation: 3, offset: 36, format: 'float32' }] }];
+VL.push({ arrayStride: 4, attributes: [{ shaderLocation: 4, offset: 0, format: 'float32' }] });
 const SH = 4096;
 const shadowTex = device.createTexture({ size: [SH, SH], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
 const GB = [{ format: 'rgba8unorm' }, { format: 'rgba16float' }], DEP = { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' };
@@ -1122,9 +1641,9 @@ const pSmoke = device.createRenderPipeline({
   fragment: { module: mFx, entryPoint: 'fsSmoke', targets: [{ format: FMT, blend: PRE }] }, primitive: { topology: 'triangle-list' }, depthStencil: fxDepth,
 });
 const shSampler = device.createSampler({ compare: 'less', magFilter: 'linear', minFilter: 'linear' });
-const ub = { binding: 0, resource: { buffer: ubuf } };
-const bgShadow = device.createBindGroup({ layout: pShadow.getBindGroupLayout(0), entries: [ub] });
-const bgScene = device.createBindGroup({ layout: pScene.getBindGroupLayout(0), entries: [ub, { binding: 1, resource: shadowTex.createView() }, { binding: 2, resource: shSampler }] });
+const ub = { binding: 0, resource: { buffer: ubuf } }, obb = { binding: 3, resource: { buffer: objbuf } };
+const bgShadow = device.createBindGroup({ layout: pShadow.getBindGroupLayout(0), entries: [ub, obb] });
+const bgScene = device.createBindGroup({ layout: pScene.getBindGroupLayout(0), entries: [ub, { binding: 1, resource: shadowTex.createView() }, { binding: 2, resource: shSampler }, obb] });
 const bgGlow = device.createBindGroup({ layout: pGlow.getBindGroupLayout(0), entries: [ub] });
 const bgSmoke = device.createBindGroup({ layout: pSmoke.getBindGroupLayout(0), entries: [ub] });
 const bgMote = device.createBindGroup({ layout: pMote.getBindGroupLayout(0), entries: [ub] });
@@ -1159,23 +1678,23 @@ function frameData(t, w, h) {
 }
 function render(t, doShadow = true) {
   const w = canvas.width, h = canvas.height;
-  targets(w, h); frameData(t, w, h);
+  targets(w, h); frameData(t, w, h); atualizar(t);
   const enc = device.createCommandEncoder();
   let p;
   if (doShadow) {
     p = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: shadowTex.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
-    p.setPipeline(pShadow); p.setBindGroup(0, bgShadow); p.setVertexBuffer(0, vbuf); p.setIndexBuffer(ibuf, 'uint32'); p.drawIndexed(WORLD_COUNT); p.end();
+    p.setPipeline(pShadow); p.setBindGroup(0, bgShadow); p.setVertexBuffer(0, vbuf); p.setVertexBuffer(1, obuf); p.setIndexBuffer(ibuf, 'uint32'); p.drawIndexed(WORLD_COUNT); p.end();
   }
   p = enc.beginRenderPass({
     colorAttachments: [{ view: RT.col, clearValue: [0, 0, 0, 1], loadOp: 'clear', storeOp: 'store' }, { view: RT.nrm, clearValue: [0, 0, 0, -1], loadOp: 'clear', storeOp: 'store' }],
     depthStencilAttachment: { view: RT.dep, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
   });
-  p.setPipeline(pScene); p.setBindGroup(0, bgScene); p.setVertexBuffer(0, vbuf); p.setIndexBuffer(ibuf, 'uint32'); p.drawIndexed(I.length); p.end();
+  p.setPipeline(pScene); p.setBindGroup(0, bgScene); p.setVertexBuffer(0, vbuf); p.setVertexBuffer(1, obuf); p.setIndexBuffer(ibuf, 'uint32'); p.drawIndexed(I.length); p.end();
   const out = RT.aa;
   p = enc.beginRenderPass({ colorAttachments: [{ view: out, loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
   p.setPipeline(pComp); p.setBindGroup(0, RT.bgComp); p.draw(3); p.end();
   p = enc.beginRenderPass({ colorAttachments: [{ view: out, loadOp: 'load', storeOp: 'store' }], depthStencilAttachment: { view: RT.dep, depthLoadOp: 'load', depthStoreOp: 'store' } });
-  p.setPipeline(pGlow); p.setBindGroup(0, bgGlow); p.setVertexBuffer(0, gbuf); p.draw(6, GLOW.length / 8);
+  p.setPipeline(pGlow); p.setBindGroup(0, bgGlow); p.setVertexBuffer(0, gbuf); p.draw(6, NGLOW);
   p.setPipeline(pSmoke); p.setBindGroup(0, bgSmoke); p.setVertexBuffer(0, sbuf); p.draw(6, NSMOKE);
   p.setPipeline(pMote); p.setBindGroup(0, bgMote); p.draw(6, 700); p.end();
   p = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: 'store' }] });
@@ -1183,15 +1702,157 @@ function render(t, doShadow = true) {
   device.queue.submit([enc.finish()]);
 }
 
+
 const orbitView = (i, N) => setView(orbitPose(i, N));
+
+// ---------------- enigmas: de onde vem o estado ----------------
+// Dentro do tabletop (iframe): o estado chega por postMessage e os cliques sobem para o tabletop, que os manda ao servidor.
+// Sozinho: o estado fica neste navegador. Na captura: ?estado=inicio|resolvido|aberta.
+const CINE = Q.has('cine');
+const MESA = ['https://daggerheart.arosa.net.br', 'http://localhost:3000'];
+const NA_MESA = !CAPTURE && !CINE && window.parent !== window, SOLO = !CAPTURE && !CINE && !NA_MESA, JOGO = !CAPTURE && !CINE;
+const MARCAS = JOGO || Q.has('marcas');
+let EST = EN.novo(), MESTRE = SOLO, HL = 0, HOVER = null, ORIG = null, VISTO = null;
+const FM = [], EV = [];
+if (CAPTURE) { const e = Q.get('estado'); if (e === 'resolvido' || e === 'aberta') for (let k = 0; k < 6; k++) EN.mestre(EST, 'resolver', k); if (e === 'aberta') EN.mestre(EST, 'resolver', 6); }
+if (SOLO) try { const j = JSON.parse(localStorage.getItem('biblioteca-enigmas')); if (j?.v === 1) EST = j; } catch { /* estado novo */ }
+const guardar = () => { if (SOLO) try { localStorage.setItem('biblioteca-enigmas', JSON.stringify(EST)); } catch { /* sem espaço */ } };
+
+const ALA_DE = (id) => ['peso', 'imp', 'cal', 'coe', 'luz', 'eco', 'porta'].indexOf(id.split('.')[0]);
+const centro = (h) => xf(FM[h.o], h.p);
+function util(h) { // vale clicar (e marcar) este ponto agora?
+  if (!(EV[h.o] > 0.5) || (h.on && !h.on(EST))) return false;
+  const k = ALA_DE(h.id);
+  if (k === 6) return EST.pedras[+h.id.slice(-1)] === 1;
+  return !EST.pedras[k] && !EST.trava[k];
+}
+let tAnt = null;
+function atualizar(t) {
+  SMDT = CAPTURE || tAnt === null ? 100 : clamp(t - tAnt, 0, 1); tAnt = t; // aba escondida: alcança o estado ao voltar
+  try { poser(EST, t); } catch (e) { console.error(e); EST = EN.novo(); }
+  for (let k = 0; k < OBJS.length; k++) {
+    const o = OBJS[k];
+    let m = k ? mul4(o.M, about(o.pv, mS3([o.vis, o.vis, o.vis]))) : M4I(), ev = k ? o.vis : 1;
+    if (o.pai) { m = mul4(FM[o.pai], m); ev *= EV[o.pai]; }
+    FM[k] = m; EV[k] = ev;
+    OBF.set(m, k * 20); OBF.set(o.k, k * 20 + 16); if (k && k === HL) OBF[k * 20 + 19] += 0.18;
+  }
+  device.queue.writeBuffer(objbuf, 0, OBF, 0, OBJS.length * 20);
+  GLOWF.set(GLOW);
+  for (let i = 0; i < GOB.length; i++) {
+    const k = GOB[i]; if (!k) continue;
+    const p = xf(FM[k], [GLOW[i * 8], GLOW[i * 8 + 1], GLOW[i * 8 + 2]]);
+    GLOWF[i * 8] = p[0]; GLOWF[i * 8 + 1] = p[1]; GLOWF[i * 8 + 2] = p[2]; GLOWF[i * 8 + 3] = GLOW[i * 8 + 3] * EV[k];
+  }
+  let n = GLOW.length / 8;
+  if (MARCAS) { // marcas pulsando nos pontos clicáveis, só de perto
+    const vistos = new Set();
+    for (const h of HOT) {
+      if (n >= GLOWF.length / 8 || !util(h)) continue;
+      const c = centro(h), d = len(sub(c, view.eye)), key = h.id + Math.round(c[0] / 6) + ',' + Math.round(c[2] / 6);
+      if (d > 85 || vistos.has(key)) continue;
+      vistos.add(key);
+      const q = add(c, scl(norm(sub(view.eye, c)), h.r * 0.85)), hv = HOVER === h, pu = 0.5 + 0.5 * Math.sin(t * 2.6 + c[0] * 0.7), k = ALA_DE(h.id);
+      const col = lerp(VERT[k === 6 ? +h.id.slice(-1) : k], [1, 1, 1], 0.35);
+      GLOWF.set([q[0], q[1], q[2], hv ? 3 : 1.6 + 0.6 * pu, col[0], col[1], col[2], hv ? 1.4 : 0.55 + 0.45 * pu], n * 8); n++;
+    }
+  }
+  NGLOW = n; device.queue.writeBuffer(gbuf, 0, GLOWF, 0, n * 8);
+}
+function mirar(cx, cy) {
+  const r = canvas.getBoundingClientRect(), x = ((cx - r.left) / r.width) * 2 - 1, y = 1 - ((cy - r.top) / r.height) * 2;
+  const iv = inv4(mul4(perspective((view.fov * Math.PI) / 180, r.width / r.height, NEAR, FAR), lookAt(view.eye, view.target, [0, 1, 0])));
+  const un = (z) => { const v = [iv[0] * x + iv[4] * y + iv[8] * z + iv[12], iv[1] * x + iv[5] * y + iv[9] * z + iv[13], iv[2] * x + iv[6] * y + iv[10] * z + iv[14]], w = iv[3] * x + iv[7] * y + iv[11] * z + iv[15]; return scl(v, 1 / w); };
+  const o = un(0), d = norm(sub(un(0.5), o));
+  let best = null, bs = Infinity;
+  for (const h of HOT) {
+    if (!util(h)) continue;
+    const oc = sub(centro(h), o), tc = dot(oc, d);
+    if (tc < 0 || tc > 420 || dot(oc, oc) - tc * tc > h.r * h.r) continue;
+    const s = tc - (h.on ? 1000 : 0);
+    if (s < bs) { bs = s; best = h; }
+  }
+  return best;
+}
+
+// ---------------- painel, dicas e avisos ----------------
+const $ = (id) => document.getElementById(id);
+const FENDA = ['pilar ↔ saia do manto', 'saia ↔ peito', 'pilar ↔ braço caído', 'braço ↔ cabeça', 'cabeça ↔ peito'];
+const MOLDURA = ['bronze e ferro', 'ferro e vidro'];
+function rotulo(id) {
+  const [p, a] = id.split('.'), n = +a.slice(-1), k = ALA_DE(id);
+  if (a === 'pedra') return `Pedra do ${EN.NOMES[k]}`;
+  if (p === 'porta') return `Encaixe da Pedra do ${EN.NOMES[n]}`;
+  const w = EST;
+  return {
+    'peso.L': 'Prato baixo, com lingotes de bronze', 'peso.R': 'Prato alto', 'peso.col': 'Tambor de coluna caído', 'peso.liv': 'Pilha de livros', 'peso.est': 'Estante de cabeça para baixo',
+    'imp.p': 'O pêndulo', 'cal.t': 'A tempestade engaiolada', 'cal.g': 'Grades de ferro da jaula', 'cal.tel': 'Telescópio de lente congelada',
+    'coe.peito': 'Peito da estátua', 'coe.frag': 'Fragmento da estátua', 'coe.pilar': 'Pilar com argola',
+    'luz.porta': 'Porta de luz', 'eco.livro': 'Livro do púlpito',
+  }[id] ?? {
+    imp: () => (w.impeto.r[n] === 0 ? 'Degrau de pedra parada' : 'Pedra em órbita'),
+    cal: () => (w.calor.b[n] ? 'Braseiro aceso' : 'Braseiro frio'),
+    coe: () => (a[0] === 'f' ? `Fenda: ${FENDA[n]}` : w.coesao.c[n] < 0 ? 'Ferrugem de uma corrente' : 'Corrente solta'),
+    luz: () => (a[0] === 'l' ? `Lampião de ${LKIND[n]} (${w.luz.l[n] ? 'aceso' : 'apagado'})` : `Espelho de moldura de ${MOLDURA[n]} (guarda ${w.luz.m[n]} luz${w.luz.m[n] === 1 ? '' : 'es'})`),
+    eco: () => (w.eco.gravado === n ? 'Estante que guarda o Eco' : 'Estante de livros em branco'),
+  }[p]?.() ?? id;
+}
+const VISTAS = [PRESETS[3], { eye: WP(1, 40, 18, -46), target: WP(1, 2, 0, -30), fov: 58 }, PRESETS[5],
+  { eye: WP(3, -16, 13, 26), target: WP(3, 0, 12, 0), fov: 62 }, { eye: WP(4, 2, 16, 26), target: WP(4, 0, 4, -6), fov: 62 }, PRESETS[4],
+  { eye: [0, 12, 34], target: [0, 11, 0], fov: 55 }];
+let avisoT = 0;
+function avisar(txt, meu = true) {
+  const el = $('aviso'); if (!el) return;
+  el.textContent = txt; el.className = meu ? 'meu' : ''; el.style.opacity = 1;
+  clearTimeout(avisoT); avisoT = setTimeout(() => (el.style.opacity = 0), meu ? 4500 : 7000);
+}
+function botao(txt, title, fn) { const b = document.createElement('button'); b.textContent = txt; b.title = title; b.onclick = fn; return b; }
+function painel() {
+  const el = $('enig'); if (!el) return;
+  const f = $('enig-folego'); f.replaceChildren();
+  if (EST.folego) { const s = document.createElement('span'); s.textContent = `Seguram ${EST.folego.txt}.`; f.append(s, botao('Soltar', 'Devolver o fôlego para onde estava', () => acionar('soltar'))); }
+  else f.textContent = 'O Âmago do grupo está vazio.';
+  const ol = $('enig-alas'); ol.replaceChildren();
+  for (let k = 0; k < 7; k++) {
+    const li = document.createElement('li'), nome = document.createElement('b'), st = document.createElement('span');
+    nome.textContent = k < 6 ? EN.NOMES[k] : 'A porta';
+    const np = EST.pedras.filter((p) => p === 2).length;
+    st.textContent = EST.trava[k] ? 'selada' : k === 6 ? (np === 6 ? 'aberta' : `${np}/6 pedras`)
+      : ['', 'com o grupo', 'na porta'][EST.pedras[k]] || (EN.resolvida(EST, k) ? 'pedra livre' : 'presa');
+    li.className = EST.trava[k] ? 'trava' : (k < 6 ? EST.pedras[k] : np === 6) ? 'feita' : '';
+    li.append(botao('◎', 'Ir até lá', () => voar(VISTAS[k])), nome, st);
+    if (MESTRE) li.append(botao('↺', 'Reiniciar', () => mestreAcao('reiniciar', k)), botao('✓', 'Resolver', () => mestreAcao('resolver', k)), botao(EST.trava[k] ? '🔓' : '🔒', EST.trava[k] ? 'Liberar' : 'Selar', () => mestreAcao('travar', k)));
+    ol.append(li);
+  }
+  $('enig-modo').textContent = NA_MESA ? (MESTRE ? 'mesa · mestre' : 'mesa') : 'sozinho neste navegador';
+}
+function mudou() {
+  if (VISTO !== null && EST.n > VISTO && EST.msg) {
+    avisar(EST.msg, false);
+    if (EST.visao && $('visao')) { $('visao-txt').textContent = EN.VISAO; $('visao').style.display = 'grid'; }
+  }
+  VISTO = EST.n; painel();
+}
+function acionar(id) {
+  const d = EN.dica(EST, id);
+  if (!d.ok) { avisar(d.txt); return; }
+  if (NA_MESA) { if (ORIG) parent.postMessage({ t: 'enigma', acao: 'clicar', alvo: id }, ORIG); return; }
+  EN.agir(EST, id, 'O grupo'); guardar(); mudou();
+}
+function mestreAcao(acao, k) {
+  if (NA_MESA) { if (ORIG) parent.postMessage({ t: 'enigma', acao: 'mestre', m: acao, ala: k }, ORIG); return; }
+  EN.mestre(EST, acao, k); guardar(); mudou();
+}
+let voar = () => {};
 
 // ---------------- captura (prints + órbita 360) ----------------
 if (CAPTURE) {
   const W = +(Q.get('w') || 1600), H = +(Q.get('h') || 900);
   canvas.width = W; canvas.height = H; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-  document.getElementById('hud').style.display = 'none';
+  for (const id of ['hud', 'enig']) if ($(id)) $(id).style.display = 'none';
   await device.queue.onSubmittedWorkDone();
-  if (CAPTURE === 'shots') for (let k = 0; k < PRESETS.length; k++) { setView(PRESETS[k]); render(10 + k * 2.5); await post(`shot_${k + 1}.png`, canvas.toDataURL('image/png')); }
+  const vistas = Q.get('vistas') === 'enigmas' ? VISTAS : PRESETS;
+  if (CAPTURE === 'shots') for (let k = 0; k < vistas.length; k++) { setView(vistas[k]); render(10 + k * 2.5); await post(`shot_${k + 1}.png`, canvas.toDataURL('image/png')); }
   if (CAPTURE === 'orbit') { const N = +(Q.get('n') || 72); for (let i = 0; i < N; i++) { orbitView(i, N); render(20 + i * 0.3); await post(`orbit_${String(i).padStart(3, '0')}.jpg`, canvas.toDataURL('image/jpeg', 0.9)); } }
   if (CAPTURE === 'bench') {
     setView(PRESETS[0]); render(0); await device.queue.onSubmittedWorkDone();
@@ -1199,38 +1860,67 @@ if (CAPTURE) {
     for (const k of [0, 1, 4, 5]) { setView(PRESETS[k]); const t0 = performance.now(); for (let i = 0; i < 40; i++) { render(i * 0.016); await device.queue.onSubmittedWorkDone(); } res.push(((performance.now() - t0) / 40).toFixed(2)); }
     await post('bench.txt', `${adapter.info?.vendor} ${adapter.info?.architecture} ms/frame(1600x900): ${res.join(' ')}`);
   }
-  await post('done.txt', `ok verts=${V.length / 10} tris=${I.length / 3} glows=${GLOW.length / 8} fumaça=${NSMOKE}`);
+  await post('done.txt', `ok verts=${V.length / 10} tris=${I.length / 3} glows=${GLOW.length / 8} objetos=${OBJS.length} pontos=${HOT.length}`);
 } else {
   // ---------------- interação ----------------
   let tour = true, tourK = 0, tourT0 = 0, anim = null;
-  // ?cine: só o passeio de câmera, sem HUD (usado pela contagem em /elysium/). ?k=N escolhe a primeira tomada.
-  const CINE = Q.has('cine'); if (CINE) { document.getElementById('hud').style.display = 'none'; tourK = (+Q.get('k') || 0) % PRESETS.length; }
+  // ?cine: só o passeio de câmera, sem HUD nem enigmas (usado pela contagem em /elysium/). ?k=N escolhe a primeira tomada.
+  if (CINE) { for (const id of ['hud', 'enig']) if ($(id)) $(id).style.display = 'none'; tourK = (+Q.get('k') || 0) % PRESETS.length; }
   const ease = (x) => x * x * (3 - 2 * x);
-  const goTo = (k, now) => { anim = { from: { eye: [...view.eye], target: [...view.target], fov: view.fov }, to: PRESETS[k], t0: now, dur: CINE ? 4.5 : 2.4 }; };
+  const ir = (to, now, dur) => { anim = { from: { eye: [...view.eye], target: [...view.target], fov: view.fov }, to, t0: now, dur }; };
+  const goTo = (k, now) => ir(PRESETS[k], now, CINE ? 4.5 : 2.4);
+  voar = (to) => { tour = false; ir(to, performance.now() / 1000, 2.2); };
   const keys = new Set();
   let drag = null;
   const stopTour = () => { tour = false; anim = null; };
-  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); stopTour(); });
-  canvas.addEventListener('pointerup', () => (drag = null));
+  const dica = $('dica');
+  const passar = (e) => {
+    const h = mirar(e.clientX, e.clientY);
+    HOVER = h; HL = h ? h.o : 0; canvas.style.cursor = h ? 'pointer' : '';
+    if (!h) { dica.style.display = 'none'; return; }
+    const d = EN.dica(EST, h.id), b = document.createElement('b'), s = document.createElement('span');
+    b.textContent = rotulo(h.id); s.textContent = d.ok ? `▸ ${d.txt}` : d.txt; s.className = d.ok ? 'ok' : 'nao';
+    dica.replaceChildren(b, s); dica.style.display = 'block';
+    dica.style.left = Math.min(e.clientX + 16, innerWidth - dica.offsetWidth - 8) + 'px'; dica.style.top = Math.min(e.clientY + 18, innerHeight - dica.offsetHeight - 8) + 'px';
+  };
+  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }; canvas.setPointerCapture(e.pointerId); stopTour(); });
+  canvas.addEventListener('pointerup', (e) => {
+    const d = drag; drag = null;
+    if (JOGO && d && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) { const h = mirar(e.clientX, e.clientY); if (h) { acionar(h.id); passar(e); } }
+  });
+  canvas.addEventListener('pointerleave', () => { HOVER = null; HL = 0; if (dica) dica.style.display = 'none'; });
   canvas.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    const dx = (e.clientX - drag.x) * 0.005, dy = (e.clientY - drag.y) * 0.005; drag = { x: e.clientX, y: e.clientY };
+    if (!drag) { if (JOGO) passar(e); return; }
+    const dx = (e.clientX - drag.x) * 0.005, dy = (e.clientY - drag.y) * 0.005; drag.x = e.clientX; drag.y = e.clientY;
     const o = sub(view.eye, view.target), r = len(o); let yaw = Math.atan2(o[0], o[2]), pit = Math.asin(clamp(o[1] / r, -1, 1));
     yaw -= dx; pit = clamp(pit + dy, -1.45, 1.45);
     view.eye = add(view.target, [Math.sin(yaw) * Math.cos(pit) * r, Math.sin(pit) * r, Math.cos(yaw) * Math.cos(pit) * r]);
   });
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); stopTour(); const o = sub(view.eye, view.target), r = clamp(len(o) * Math.exp(e.deltaY * 0.001), 3, 900); view.eye = add(view.target, scl(norm(o), r)); }, { passive: false });
   addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLElement && e.target.closest('button')) return;
     const k = e.key.toLowerCase();
+    if (k === 'escape' && $('visao')) { $('visao').style.display = 'none'; return; }
     if (k >= '1' && k <= '6') { tour = false; goTo(+k - 1, performance.now() / 1000); return; }
     if (k === 't') { tour = !tour; tourT0 = 0; return; }
-    if (k === 'h') { const hd = document.getElementById('hud'); hd.style.display = hd.style.display === 'none' ? '' : 'none'; return; }
+    if (k === 'h') { for (const id of ['hud', 'enig']) { const hd = $(id); if (hd) hd.style.display = hd.style.display === 'none' ? '' : 'none'; } return; }
     keys.add(k); if ('wasdqe'.includes(k)) stopTour();
   });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  if ($('visao')) $('visao').onclick = () => ($('visao').style.display = 'none');
+  if ($('enig-min')) $('enig-min').onclick = () => $('enig').classList.toggle('min');
+  // ponte com o tabletop: só aceita o estado vindo da janela-mãe, e só das origens da mesa
+  addEventListener('message', (ev) => {
+    if (!NA_MESA || ev.source !== parent || !MESA.includes(ev.origin)) return;
+    const m = ev.data; if (!m || typeof m !== 'object') return;
+    if (m.t === 'estado') { ORIG = ev.origin; EST = m.enigmas && m.enigmas.v === 1 ? m.enigmas : EN.novo(); MESTRE = m.mestre === true; mudou(); }
+  });
+  if (NA_MESA) for (const o of MESA) parent.postMessage({ t: 'pronto' }, o);
+  if (!JOGO && $('enig')) $('enig').style.display = 'none';
+  mudou();
   const resize = () => { const d = Math.min(devicePixelRatio || 1, 1.5); canvas.width = Math.round(canvas.clientWidth * d); canvas.height = Math.round(canvas.clientHeight * d); };
   addEventListener('resize', resize); resize();
-  const fpsEl = document.getElementById('fps'); let last = performance.now() / 1000, fN = 0, fT = 0, frameN = 0;
+  const fpsEl = $('fps'); let last = performance.now() / 1000, fN = 0, fT = 0, frameN = 0;
   const loop = () => {
     const now = performance.now() / 1000, dt = Math.min(now - last, 0.1); last = now;
     if (tour) {
