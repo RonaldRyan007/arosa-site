@@ -262,7 +262,8 @@ function chain(Pf, L, lr = 0.42, wmax = 0, col = IRON) { // elos alternados; wma
   }
 }
 function stoneAt(p, k) { // pedra hexagonal de uma Vertente
-  spike(p, add(p, [0, 1.15, 0]), 0.62, 6, VERT[k], EMIT); spike(p, add(p, [0, -0.85, 0]), 0.62, 6, scl(VERT[k], 0.8), EMIT); // cristal hexagonal
+  spike(p, add(p, [0, 1.15, 0]), 0.62, 6, VERT[k], EMIT); spike(p, add(p, [0, -0.85, 0]), 0.62, 6, scl(VERT[k], 0.45), PLAIN); // cristal: topo aceso, base de pedra
+  for (let j = 0; j < 3; j++) { const a = (j / 3) * TAU + k; rockM(add(p, [Math.cos(a), 0.2 + j * 0.25, Math.sin(a)]), [0.14, 0.2, 0.14], scl(VERT[k], 0.6), PLAIN); } // lascas
   ring(p, UP, 1.3, 0.05, VERT[k], EMIT, 24, 4); ring(p, norm([0.5, 1, 0.3]), 1.6, 0.04, scl(VERT[k], 0.8), EMIT, 24, 4); // anéis de eco
   glow(p, 5, VERT[k], 0.6);
 }
@@ -435,8 +436,8 @@ for (const [x, y, s, sg] of [[-1.85, -0.25, 0.8, -1], [-1.1, 0.5, 1.0, -1], [-0.
 {
   const z = EC[2] + 0.3, bp = [[1.3, 3.0], [-0.6, 1.3], [0.7, 0.95], [-0.9, -0.7], [0.35, -1.0], [-1.1, -2.7]].map(([x, y]) => [x, EC[1] + y, z]);
   tube(bp.map((p) => add(p, [0, 0, -0.12])), bp.map(() => 0.42), 4, GROOVE, OLD, true);
-  tube(bp, bp.map(() => 0.24), 4, GILT, OLD, true);
-  spike(bp[5], add(bp[5], [-0.25, -0.75, 0]), 0.3, 4, GILT, OLD);
+  tube(bp, bp.map(() => 0.24), 4, [0.62, 0.48, 0.26], EMIT, true); // resto de éter no sulco do raio
+  spike(bp[5], add(bp[5], [-0.25, -0.75, 0]), 0.3, 4, [0.62, 0.48, 0.26], EMIT);
   for (const k of [3]) for (let j = 0; j < 2; j++) blob(add(lerp(bp[k], bp[k + 1], j / 3), [rnd(-0.2, 0.2), 0, 0.2]), [rnd(0.25, 0.4), rnd(0.18, 0.3), 0.14], ICO1, [0.32, 0.54, 0.34], LEAF, 0.3, k + j); // musgo por cima do raio
   for (const [x, y] of [[-3.9, 5.2], [3.9, 5.4], [-3.95, -5.3], [3.9, -5.2], [0.05, 5.4]]) rockM(add(EC, [x, y, 0.1]), [0.45, 0.4, 0.3], GROOVE, OLD); // lascas nas bordas das folhas
   for (let j = 0; j < 5; j++) { const a = rnd(0, TAU), p0 = add(EC, [Math.cos(a) * rnd(0.5, 3), Math.sin(a) * rnd(0.5, 3.5), 0.02]), pts = [p0]; for (let k = 1; k < 4; k++) pts.push(add(pts[k - 1], [rnd(-0.7, 0.7), rnd(-0.9, 0.2), 0])); tube(pts, pts.map(() => 0.04), 3, [0.24, 0.2, 0.24], PLAIN, false); }
@@ -471,6 +472,13 @@ for (let j = 0; j < 9; j++) rockM([rnd(-9, 9), 5.2, rnd(DZ + 1, DZ + 6)], [rnd(0
   }
   { const A = [1.8, 5.2, -1.5], B = [2.2, 6.2, 3.4], pts = []; for (let k = 0; k < 6; k++) { const t = 0.15 + k * 0.13, c = lerp(A, B, t), r = mix(1.65, 1.38, t) * 0.93; pts.push(Sp(c[0] + (k % 2 ? 0.18 : -0.18), c[1] + r, c[2])); } tube(pts, pts.map(() => 0.06 * S), 3, [0.24, 0.2, 0.24], PLAIN, false); }
   rockM(Sp(3.5, 6.0, 3.4), [0.5 * S, 0.4 * S, 0.5 * S], FR, OLD); // lasca no joelho
+  const fis = (A, B, r0, r1, n, jit) => { const pts = []; for (let k = 0; k <= 5; k++) { const t = mix(0.12, 0.88, k / 5); pts.push(add(add(lerp(A, B, t), scl(n, mix(r0, r1, t) * 0.9 * S)), scl(jit, k % 2 ? S : -S))); } tube(pts, pts.map(() => 0.07 * S), 3, [0.22, 0.18, 0.22], PLAIN, false); };
+  for (const sx of [-1, 1]) {
+    fis(Sp(sx * 4.5, 9.8, 1.8), Sp(sx * 1.8, 9.6, 4.4), 0.95, 0.8, norm([sx * 0.69, 0, 0.72]), [0, 0.12, 0]);
+    rockM(Sp(sx * 3.9, 15.4, 0.2), [0.5 * S, 0.35 * S, 0.45 * S], FR, OLD);
+  }
+  fis(Sp(2.2, 6.2, 3.4), Sp(2.2, 0.9, 3.6), 1.38, 0.95, [0, 0, 1], [0.15, 0, 0]);
+  fis(Sp(-1.8, 5.2, -1.5), Sp(-2.6, 1.1, 2.6), 1.65, 1.3, norm([-0.6, 0.3, 0.75]), [0, 0.12, 0]);
   const am = Sp(0, 10.2, 4.9);
   blob(am, [1.9 * S, 1.9 * S, 1.9 * S], ICO2, [0.86, 0.82, 0.76], OLD);
   for (const n of [[0, 1, 0.2], [1, 0.3, 0.4], [-0.6, 0.4, 1]]) ring(am, n, 1.9 * S + 0.03, 0.1, [1, 0.9, 0.62], EMIT, 32, 4);
@@ -593,7 +601,13 @@ function alaCalor(W) { // observatório partido: a tempestade engaiolada e o tel
   for (const [y, r] of [[1.3, 0.25], [6, 0.18], [11, 0.3]]) ring(F.P(0, y, 0), UP, 4.6, r, IRON, METAL, 24, 5);
   lathe(F.P(0, 11, 0), [[4.7, 0, 0, 0, IRON], [3.8, 1.6, 0, 0, IRON], [1.5, 2.8, 0, 0, IRON], [0.01, 3.1, 0, 0, IRON]], 20, 0, ID, METAL);
   for (let j = 0; j < 11; j++) blob(F.P(rnd(-1.8, 1.8), 6.3 + rnd(-2.2, 2.2), rnd(-1.8, 1.8)), [rnd(1.6, 2.4), rnd(1.2, 1.8), rnd(1.6, 2.4)], ICO2, j % 3 ? [0.27, 0.23, 0.4] : [0.36, 0.32, 0.52], CLOUD, 0.15, j);
-  for (let j = 0; j < 8; j++) { const a = (j / 8) * TAU + rnd(-0.3, 0.3), pts = [F.P(0, 6.3, 0)]; for (let s = 1; s <= 4; s++) pts.push(F.P(Math.cos(a) * 4.5 * (s / 4) + (s % 2 ? 0.7 : -0.7) * Math.sin(a), 6.3 + (s % 2 ? 1 : -1) * rnd(0.8, 1.8), Math.sin(a) * 4.5 * (s / 4) - (s % 2 ? 0.7 : -0.7) * Math.cos(a))); tube(pts, pts.map(() => 0.22), 4, [1, 0.86, 0.42], EMIT, true); }
+  for (let j = 0; j < 7; j++) {
+    const a = (j / 7) * TAU + rnd(-0.35, 0.35), ns = 3 + ((R() * 3) | 0), pts = [F.P(0, 6.3, 0)];
+    let yy = 6.3;
+    for (let q = 1; q <= ns; q++) { yy += rnd(-1.6, 1.6); const rr = 4.5 * (q / ns), lat = rnd(-0.9, 0.9); pts.push(F.P(Math.cos(a) * rr - Math.sin(a) * lat, yy, Math.sin(a) * rr + Math.cos(a) * lat)); }
+    tube(pts, pts.map((_, k) => mix(0.28, 0.07, k / ns)), 4, [1, 0.86, 0.42], EMIT, true);
+    if (j % 2) { const q = pts[1 + ((R() * (ns - 1)) | 0)]; tube([q, add(q, [rnd(-1, 1), rnd(-1.5, 1.5), rnd(-1, 1)])], [0.12, 0.04], 4, [1, 0.86, 0.42], EMIT, true); }
+  }
   stoneAt(F.P(0, 9.4, 0), 2);
   glow(F.P(0, 6.5, 0), 16, [1, 0.6, 0.3], 0.6); glow(F.P(0, 6.5, 0), 7, [0.6, 0.7, 1], 0.3);
   const t0 = F.P(-8, 5.5, -6), dir = norm(sub(STORM, t0)), t1 = add(t0, scl(dir, 13)), tb = add(t0, scl(dir, -4));
@@ -680,8 +694,8 @@ function alaEco(W) { // o arquivo redondo: estantes de livros em branco, o púlp
 for (let j = 0, tries = 0; j < 9 && tries < 2000; tries++) {
   const a = R() * TAU, r = rnd(80, 300), y = rnd(-60, 60), Rr = rnd(5, 9), x = Math.sin(a) * r, z = Math.cos(a) * r;
   if (ISLES.some((H) => Math.hypot(H.x - x, (H.y - y) * 1.5, H.z - z) < H.R + Rr + 22) || !free([x, y, z], Rr + 6)) continue;
-  const H = island(x, y, z, Rr, Rr * 1.6, 40 + j * 3.3, pick(ROCKS), 12); dress(H, 0.6, 0.6);
-  if (j % 2) bookcase([x, y, z], rotXZ(rnd(-0.1, 0.1), rnd(-0.1, 0.1), R() * TAU), 4, rnd(7, 9), 1.3, 5, 0, false, 0.15);
+  const H = island(x, y, z, Rr, Rr * 0.9, 40 + j * 3.3, pick(ROCKS), 12); dress(H, 0.6, 0.6);
+  if (j % 2) bookcase([x, y, z], comp(rotXZ(0, 0, R() * TAU), rotXZ(rnd(0.5, 0.7), 0)), 4, rnd(7, 9), 1.3, 5, 0, false, 0.15);
   else for (const sx of [-1, 1]) { const n = 1 + ((R() * 3) | 0); for (let k = 0; k < n; k++) cyl([x + sx * 2.5, y + k * 2.6, z], [x + sx * 2.5, y + (k + 1) * 2.6 - 0.05, z], 1.1, 12, OLDC, OLD); }
   stack([x + rnd(-2, 2), y, z + rnd(-2, 2)], 4, R() * TAU);
   j++;
@@ -716,7 +730,7 @@ for (let j = 0, tries = 0; j < 100 && tries < 4000; tries++) {
 for (let j = 0; j < 12; j++) {
   const a = (j / 12) * TAU + rnd(-0.2, 0.2), r = rnd(520, 820), Rr = rnd(24, 45), x = Math.sin(a) * r, z = Math.cos(a) * r, y = rnd(-150, 190);
   if (Math.hypot(x - STORM[0], z - STORM[2]) < 260) continue;
-  island(x, y, z, Rr, Rr * 0.75, 70 + j, pick(ROCKS));
+  dress(island(x, y, z, Rr, Rr * 0.5, 70 + j, pick(ROCKS)), 0.4, 0.4);
   const tc = [0.66, 0.64, 0.74], tilt = rotXZ(rnd(-0.15, 0.15), rnd(-0.15, 0.15), R() * TAU), Q = (px, py, pz) => add([x, y, z], tilt([px * Rr, py, pz * Rr])), cr = Rr * 0.07;
   if (j % 3 === 0) { // colunata de alturas diferentes, com arquitrave onde ainda há duas de pé
     const n = 5 + ((R() * 3) | 0), hs = [], us = [];
@@ -726,10 +740,10 @@ for (let j = 0; j < 12; j++) {
     for (const u of [-0.35, 0.35]) rbox(Q(u, 18, 0), cr * 1.3, 18, cr * 1.3, tilt, tc, OLD);
     const pts = []; for (let k = 0; k <= 12; k++) { const th = Math.PI * (1 - (k / 12) * 0.72); pts.push(Q(0.35 * Math.cos(th), 36 + 0.35 * Rr * Math.sin(th), 0)); } tube(pts, pts.map(() => cr * 1.2), 6, tc, OLD);
     rockM(Q(0.45, 3, 0.25), [cr * 1.6, cr * 1.1, cr * 1.4], tc, OLD);
-  } else { // torre partida, com tambores caídos
-    const hh = rnd(40, 70), tr = rnd(5, 9), c = Q(rnd(-0.2, 0.2), 0, rnd(-0.2, 0.2));
-    lathe(c, [[tr * 1.4, 0, 0.05, 0, tc], [tr, hh * 0.1, 0.04, 0, tc], [tr * 0.9, hh * 0.6, 0.06, 2, tc], [tr * 1.15, hh * 0.62, 0.04, 0, tc], [tr * 0.8, hh * 0.66, 0.1, 2.5, tc], [0.01, hh * 0.67, 0, 0, tc]], 10, j, tilt, OLD);
-    for (let k = 0; k < 2; k++) { const p0 = Q(0.35 + k * 0.12, tr * 0.9, -0.2 + k * 0.3); cyl(p0, add(p0, tilt([tr * 1.6, 0, tr * 0.5])), tr * 0.85, 10, tc, OLD); }
+  } else { // templo redondo partido: anel de colunas, parte da cornija ainda no lugar
+    const cp = [];
+    for (let k = 0; k < 8; k++) { const t = (k / 8) * TAU, h = k < 4 ? 34 : rnd(8, 22); cyl(Q(Math.cos(t) * 0.38, 0, Math.sin(t) * 0.38), Q(Math.cos(t) * 0.38, h, Math.sin(t) * 0.38), cr, 8, tc, OLD); if (k < 4) cp.push(Q(Math.cos(t) * 0.38, 35.5, Math.sin(t) * 0.38)); }
+    tube(cp, cp.map(() => cr * 1.3), 6, tc, OLD);
   }
 }
 for (let j = 0; j < 60; j++) { const a = R() * TAU, r = rnd(380, 700), s = rnd(3, 12); rockM([Math.sin(a) * r, rnd(-220, 240), Math.cos(a) * r], [s * 1.3, s * 0.8, s], pick(ROCKS), ROCK); }
