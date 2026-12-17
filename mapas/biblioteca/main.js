@@ -736,7 +736,7 @@ rbox([-3.3, 20.1, DZ + 0.6], 3.9, 0.7, 0.9, rotXZ(0, 0.36), OLDC, OLD); // front
 rbox([2.4, 19.6, DZ + 0.6], 2.6, 0.7, 0.9, rotXZ(0, -0.36), OLDC, OLD); // metade direita partida
 rbox([6.6, 23.5, DZ + 1.4], 1.3, 0.6, 0.8, rotXZ(0.3, -0.9), OLDC, OLD + ph()); // e o pedaço que falta, flutuando
 // as duas folhas (e tudo o que está gravado nelas) são peças: com as seis pedras, afastam-se sem tocar o chão
-const FOLHA = [novoObj([-2.05, 10.5, DZ + 0.3]), novoObj([2.05, 10.5, DZ + 0.3])], lado = (x) => FOLHA[x < 0 ? 0 : 1];
+const RAIO = novoObj([0, 11.2, DZ + 0.66]), FOLHA = [novoObj([-2.05, 10.5, DZ + 0.3]), novoObj([2.05, 10.5, DZ + 0.3])], lado = (x) => FOLHA[x < 0 ? 0 : 1];
 boxA([0, 10.5, DZ + 0.05], 4.05, 5.45, 0.06, [0.03, 0.025, 0.045], PLAIN); // o escuro atrás das folhas
 const ALEM = obj([0, 10.5, DZ - 1], () => glow([0, 10.5, DZ - 1.5], 9, [0.66, 0.56, 1.0], 0.55));
 for (const sx of [-1, 1]) em(lado(sx), () => boxA([sx * 2.05, 10.5, DZ + 0.3], 2.0, 5.5, 0.35, [0.72, 0.67, 0.58], OLD)); // folhas da porta
@@ -745,7 +745,7 @@ for (const sx of [-1, 1]) em(lado(sx), () => boxA([sx * 2.05, 10.5, DZ + 0.3], 2
   for (const [x, y] of [[-14.9, 17.2], [-12.4, 8.1], [-9.3, 14.6], [-14.9, 11.3], [9.6, 16.7], [13.1, 9.4], [15.0, 14.1], [11.2, 6.3], [-10.8, 6.9], [14.4, 17.9]]) rbox([x, y, 2.5], 0.85, 0.32, 0.08, ID, DK, PLAIN); // tijolos que caíram
   for (const sx of [-1, 1]) for (let c = 0; c < 2; c++) { let p = [sx * rnd(8.5, 15.5), 18.8, 2.56]; const pts = [p]; for (let k = 0; k < 5; k++) { p = add(p, [rnd(-1.1, 1.1), -rnd(1.2, 2.3), 0]); pts.push(p); } tube(pts, pts.map(() => 0.07), 3, DK, PLAIN, false); } // rachaduras
   for (let j = 0; j < 18; j++) { const x = rnd(-16.4, 16.4); if (Math.abs(x) < 7.2) continue; blob([x, 5.1, 2.5], [rnd(0.8, 1.8), rnd(0.4, 0.9), 0.35], ICO1, [0.33, 0.5, 0.33], PLAIN, 0.2, j); } // musgo na base
-  em(FOLHA[0], () => tube([[-1.2, 9.0, DZ + 0.68], [-1.9, 7.8, DZ + 0.68], [-1.4, 6.6, DZ + 0.68], [-2.2, 5.4, DZ + 0.68]], [0.06, 0.06, 0.06, 0.06], 3, DK, PLAIN, false));
+  em(RAIO, () => tube([[-1.2, 9.0, DZ + 0.68], [-1.9, 7.8, DZ + 0.68], [-1.4, 6.6, DZ + 0.68], [-2.2, 5.4, DZ + 0.68]], [0.05, 0.05, 0.05, 0.05], 3, [0.46, 0.41, 0.4], PLAIN, false));
   em(FOLHA[1], () => rockM([3.95, 15.9, DZ + 0.62], [0.55, 0.5, 0.4], DK, OLD));
 }
 const EC = [0, 11.2, DZ + 0.66], RELC = [0.8, 0.75, 0.66], GROOVE = [0.2, 0.17, 0.2], GILT = [0.58, 0.48, 0.32];
@@ -765,7 +765,7 @@ for (const [x, y, s, sg] of [[-1.85, -0.25, 0.8, -1], [-1.1, 0.5, 1.0, -1], [-0.
   const c = add(EC, [x + sg * 0.5, y + 0.35 + sg * 0.12, 0]);
   em(lado(sg), () => { blob(add(c, [0, 0, -0.08]), [s * 1.12, s * 0.9, 0.22], ICO2, GROOVE, OLD); blob(c, [s, s * 0.78, 0.26], ICO2, RELC, OLD, 0.22, x * 7); });
 }
-const RAIO = novoObj(EC);
+
 {
   const z = EC[2] + 0.3, bp = [[1.3, 3.0], [-0.6, 1.3], [0.7, 0.95], [-0.9, -0.7], [0.35, -1.0], [-1.1, -2.7]].map(([x, y]) => [x, EC[1] + y, z]);
   em(RAIO, () => {
@@ -778,14 +778,13 @@ const RAIO = novoObj(EC);
   for (let j = 0; j < 5; j++) {
     const a = rnd(0, TAU), p0 = add(EC, [Math.cos(a) * rnd(0.5, 3), Math.sin(a) * rnd(0.5, 3.5), 0.02]), pts = [p0], sg = p0[0] < 0 ? -1 : 1;
     for (let k = 1; k < 4; k++) pts.push(add(pts[k - 1], [rnd(-0.7, 0.7), rnd(-0.9, 0.2), 0]));
-    em(lado(sg), () => tube(pts.map((p) => [sg * Math.max(Math.abs(p[0]), 0.25), p[1], p[2]]), pts.map(() => 0.04), 3, [0.24, 0.2, 0.24], PLAIN, false));
+    em(RAIO, () => tube(pts.map((p) => [sg * Math.max(Math.abs(p[0]), 0.25), p[1], p[2]]), pts.map(() => 0.035), 3, [0.46, 0.41, 0.4], PLAIN, false));
   }
 }
 const SOCK = [], PPORTA = [];
 for (let k = 0; k < 6; k++) { // os seis encaixes, fundos e escuros, cada um com o fio de cor da sua Vertente
   const a = Math.PI / 2 + (k * Math.PI) / 3, c = add(EC, [Math.cos(a) * 3.85, Math.sin(a) * 3.85, 0]), L = k === 0 ? FOLHA[1] : k === 3 ? FOLHA[0] : lado(Math.cos(a));
-  em(L, () => cyl(add(c, [0, 0, -0.45]), add(c, [0, 0, 0.03]), 0.62, 6, [0.03, 0.025, 0.04], PLAIN));
-  SOCK.push(obj(c, () => { ring(add(c, [0, 0, 0.05]), [0, 0, 1], 0.7, 0.07, scl(VERT[k], 0.6), EMIT, 6, 4); glow(add(c, [0, 0, 0.35]), 1.5, VERT[k], 0.3); }, L));
+  SOCK.push(obj(c, () => { cyl(add(c, [0, 0, -0.45]), add(c, [0, 0, 0.03]), 0.62, 6, [0.03, 0.025, 0.04], PLAIN); ring(add(c, [0, 0, 0.05]), [0, 0, 1], 0.7, 0.07, scl(VERT[k], 0.6), EMIT, 6, 4); glow(add(c, [0, 0, 0.35]), 1.5, VERT[k], 0.3); }, L));
   PPORTA.push(obj(c, () => { spike(add(c, [0, 0, -0.3]), add(c, [0, 0, 1.15]), 0.52, 6, VERT[k], EMIT); glow(add(c, [0, 0, 0.8]), 3.4, VERT[k], 0.8); }, L));
   hot(`porta.s${k}`, add(c, [0, 0, 0.3]), 0.95, L);
 }
@@ -899,9 +898,9 @@ function alaPeso(W) { // a balança: a pedra está no prato que pende no alto. O
       for (let j = 0; j < 3; j++) { const a = (j * TAU) / 3 + 0.4, q = add(pc, [Math.cos(a) * 3.4, 0.3, Math.sin(a) * 3.4]); chain((t) => lerp(e, q, t), len(sub(q, e)), 0.2, 0); }
     });
     hot(i ? 'peso.R' : 'peso.L', add(pc, [0, 0.6, 0]), 3.9, k);
-    if (!i) for (let j = 0; j < 4; j++) { const c = add(pc, [rnd(-1.1, 1.1), -0.35 + j * 0.42, rnd(-1.1, 1.1)]); D.ing.push(obj(c, () => rbox(c, 1.15, 0.2, 0.55, rotXZ(0, 0, R() * TAU), [0.7, 0.5, 0.3], METAL), k)); }
+    if (!i) for (let j = 0; j < 4; j++) { const c = add(pc, [rnd(-1.1, 1.1), -0.35 + j * 0.42, rnd(-1.1, 1.1)]); D.ing.push(obj(c, () => rbox(c, 1.15, 0.2, 0.55, rotXZ(0, 0, R() * TAU), BRASS, METAL), k)); }
     else {
-      for (let j = 0; j < 4; j++) D.aneis.push(obj(pc, () => ring(add(pc, [0, 0.5 + j * 0.34, 0]), UP, 2.95 - j * 0.3, 0.1, VERT[0], EMIT, 24, 4), k));
+      for (let j = 0; j < 4; j++) { const a = (j * TAU) / 4 + 0.5, q = add(pc, [Math.cos(a) * 2.1, -0.3, Math.sin(a) * 2.1]); D.aneis.push(obj(q, () => { rbox(q, 1.15, 0.2, 0.55, rotXZ(0, 0, -a), BRASS, METAL); ring(q, UP, 1.0, 0.05, VERT[0], EMIT, 16, 4); }, k)); } // o Peso soprado: lingotes ao redor da pedra
       const sp = add(pc, [0, 1.1, 0]);
       D.pedra = obj(sp, () => stoneAt(sp, 0), k);
       hot('peso.pedra', add(sp, [0, 0.4, 0]), 1.8, D.pedra, PEDRA(0));
@@ -911,9 +910,9 @@ function alaPeso(W) { // a balança: a pedra está no prato que pende no alto. O
   const c0 = P(7.2, 1.35, 9.2), c1 = P(10.8, 1.45, 6.8);
   D.col = obj(lerp(c0, c1, 0.5), () => { cyl(c0, c1, 1.35, 12, OLDC, OLD); for (const t of [0.12, 0.88]) ring(lerp(c0, c1, t), sub(c1, c0), 1.37, 0.12, OLDD, OLD, 16, 4); });
   hot('peso.col', lerp(c0, c1, 0.5), 2.7, D.col);
-  D.liv = obj(P(-8.4, 1, 9.4), () => { stack(P(-9, 0, 9), 7, 0.4); stack(P(-7.4, 0, 10), 4, 1.3); });
-  hot('peso.liv', P(-8.4, 1.4, 9.4), 2.4, D.liv);
-  for (const [x, y, z] of [[-12, 27, 6], [4, 33, 10], [14, 29, -12], [-6, 36, -14]]) { // estantes de cabeça para baixo (Ermas de Peso)
+  D.liv = obj(P(-12.8, 1, 3.4), () => { stack(P(-13.4, 0, 3), 7, 0.4); stack(P(-11.8, 0, 4), 4, 1.3); });
+  hot('peso.liv', P(-12.8, 1.4, 3.4), 2.4, D.liv);
+  for (const [x, y, z] of [[-23, 34, 10], [4, 38, 10], [14, 29, -12], [-6, 42, -14]]) { // estantes de cabeça para baixo (Ermas de Peso)
     const m = ph(), o = P(x, y, z);
     bookcase(o, comp(rotXZ(0, 0, R() * TAU), rotXZ(Math.PI + rnd(-0.3, 0.3), rnd(-0.3, 0.3))), 4, 8, 1.3, 5, m, false, 0.2);
     hot('peso.est', add(o, [0, -4, 0]), 4.6, 0);
@@ -944,7 +943,7 @@ function alaImpeto(W) { // o pórtico avança sobre o abismo; o pêndulo balanç
   const oc = add(W.top, [0, 9, 0]), tilt = rotXZ(0.32, 0.2), RO = W.R + 6;
   D.oc = oc;
   ring(oc, tilt([0, 1, 0]), RO, 0.09, scl(VERT[1], 0.6), EMIT + 0.7, 72, 4);
-  D.degraus = [[7.6, -0.7, ze - 4.5], [7.8, -1.7, ze - 9.8], [9.4, -2.3, ze - 14.6], [-7.6, -0.7, ze - 4.5], [-7.8, -1.7, ze - 9.8], [-9.4, -2.3, ze - 14.6]].map(([x, y, z]) => F.P(x, y, z)); // da borda até o lado do disco, sem tocá-lo
+  D.degraus = [[7.4, -0.4, ze - 8.5], [9.2, -1.6, ze - 14.5], [9.6, -2.6, ze - 20], [-7.4, -0.4, ze - 8.5], [-7.8, -1.6, ze - 14.5], [-9.6, -2.6, ze - 20]].map(([x, y, z]) => F.P(x, y, z)); // da borda até o lado do disco, sem tocá-lo
   for (let j = 0; j < 6; j++) {
     const a = (j / 6) * TAU, s = rnd(2.2, 2.8), c = add(oc, tilt([Math.cos(a) * RO, 0, Math.sin(a) * RO]));
     const k = obj(c, () => rockM(c, [s * 1.3, s * 0.7, s * 1.1], [0.42, 0.66, 0.74], ROCK));
@@ -1015,10 +1014,10 @@ function alaCoesao(W) { // a estátua explodida, parada no instante da ruptura; 
     D.partes.push({ k, d: sub(A(x, y, z), X(x, y, z)), p: X(x, y, z), C: mul4(mR(yr([1, 0, 0]), -ra), mR(yr([0, 0, 1]), -rb)) }); return k;
   };
   const seg = (a, b, r0, r1) => { const k = obj(lerp(X(...a), X(...b), 0.5), () => tube([X(...a), X(...b)], [r0 * K, r1 * K], 9, OLDC, OLD + ph(), true)); D.partes.push({ k, d: sub(lerp(A(...a), A(...b), 0.5), lerp(X(...a), X(...b), 0.5)) }); };
-  piece(0, 19.0, 0, [1.3, 1.6, 1.4], OLDC, (hm, hr) => rbox(add(X(0, 19.0, 0), hr([0, -0.1, 1.35 * K])), 0.2 * K, 0.45 * K, 0.3 * K, hr, OLDC, OLD + hm)); // cabeça
-  piece(0, 17.1, 0, [0.7, 0.6, 0.7]);
+  piece(0, 18.4, 0, [1.3, 1.6, 1.4], OLDC, (hm, hr) => rbox(add(X(0, 18.4, 0), hr([0, -0.1, 1.35 * K])), 0.2 * K, 0.45 * K, 0.3 * K, hr, OLDC, OLD + hm)); // cabeça
+  piece(0, 16.6, 0, [0.7, 0.6, 0.7]);
   piece(-1.5, 13.6, 0, [1.3, 2.6, 1.3]); piece(1.5, 13.6, 0, [1.3, 2.6, 1.3]); // tronco rachado ao meio
-  piece(0, 9.2, 0, [2.3, 2.2, 1.7], OLDD);
+  piece(0, 9.2, 0, [2.3, 2.2, 1.7]);
   piece(0, 6.2, 0, [2.6, 2.1, 2.2]); // saia do manto (assenta na barra presa ao pedestal)
   for (const sx of [-1, 1]) piece(sx * 2.9, 15.9, 0, [1.05, 0.9, 1]);
   seg([-3.2, 15.2, 0], [-3.5, 12.5, 0.4], 0.75, 0.62); seg([-3.5, 12.5, 0.4], [-3.0, 9.9, 1.6], 0.6, 0.5); piece(-2.9, 9.3, 2.0, [0.7, 0.5, 0.9]); // braço que pende
@@ -1026,7 +1025,7 @@ function alaCoesao(W) { // a estátua explodida, parada no instante da ruptura; 
   D.halo = obj(c0, () => { for (let j = 0; j < 22; j++) { const d = norm([rnd(-1, 1), rnd(-0.8, 0.8), rnd(-1, 1)]); rockM(add(c0, scl(d, rnd(5, 17))), [rnd(0.25, 0.5), rnd(0.2, 0.4), rnd(0.25, 0.45)], OLDC, OLD + ph()); } });
   D.pedra = obj(c0, () => stoneAt(c0, 3));
   hot('coe.pedra', c0, 1.9, D.pedra, PEDRA(3));
-  const saia = X(0, 6.2, 0), braco = X(-2.9, 9.3, 2.0), cab = X(0, 19.0, 0), postes = [];
+  const saia = X(0, 6.2, 0), braco = X(-2.9, 9.3, 2.0), cab = X(0, 18.4, 0), postes = [];
   for (const [p, r] of [[cab, 2.6], [saia, 3.0], [braco, 1.9], [X(6.5, 14.8, 5.2), 1.6]]) hot('coe.frag', p, r, 0);
   for (const p of [X(-1.5, 13.6, 0), X(1.5, 13.6, 0)]) hot('coe.peito', p, 2.6, 0);
   hot('coe.peito', c0, 2.0, 0);
@@ -1046,7 +1045,7 @@ function alaCoesao(W) { // a estátua explodida, parada no instante da ruptura; 
   [1.25, 2.05, 3.25, 5.95].forEach((b, i) => { // correntes soltas, enroladas no chão
     const c = F.P(Math.cos(b) * 10.5, 0.28, Math.sin(b) * 10.5);
     D.rolo.push(obj(c, () => chain((t) => add(c, [Math.cos(t * 4 * Math.PI + b) * (0.5 + 1.2 * t), t * 0.12, Math.sin(t * 4 * Math.PI + b) * (0.5 + 1.2 * t)]), 12, 0.26, 0)));
-    D.ferr.push(obj(c, () => { for (let j = 0; j < 4; j++) blob(add(c, [rnd(-1, 1), -0.24, rnd(-1, 1)]), [rnd(0.5, 0.9) * 1.5, rnd(0.15, 0.3) * 0.2, rnd(0.5, 0.9) * 1.5], ICO1, [0.45, 0.24, 0.15], PLAIN, 0.3, j + i); })); // manchas de ferrugem
+    D.ferr.push(obj(c, () => { for (let j = 0; j < 4; j++) { const p = add(c, [rnd(-1, 1), -0.05, rnd(-1, 1)]), a = rnd(0.5, 0.9) * 8, L = 1 + rnd(0.15, 0.3) * 6, e = rnd(0.5, 0.9); blob(p, [e * 1.3, 0.03, e], ICO1, [0.45, 0.24, 0.15], PLAIN, 0.3, j + i); chain((t) => add(p, [Math.cos(a) * L * (t - 0.5), 0.12, Math.sin(a) * L * (t - 0.5)]), L, 0.26, 0, [0.55, 0.3, 0.17]); } })); // corrente partida e enferrujada
     hot(`coe.c${i}`, add(c, [0, 0.3, 0]), 1.9, D.rolo[i]); hot(`coe.c${i}`, add(c, [0, 0.3, 0]), 1.9, D.ferr[i]);
   });
   rimShelves(W, [Math.PI * 1.2, Math.PI * 1.8]);
@@ -1093,7 +1092,8 @@ function alaLuz(W) { // seis lampiões, um só aceso; dois espelhos guardam luz;
     for (let b = 0; b < 3; b++) for (const sz of [-1, 1]) { const q = P2(-1.2 + b * 1.2, -6.45, sz * 1.0); D.contas[i].push(obj(q, () => { blob(q, [0.32, 0.32, 0.32], ICO1, [1, 0.95, 0.7], EMIT); glow(q, 1.6, LC, 0.6); })); }
     hot(`luz.m${i}`, m, 3.6, 0);
   });
-  D.feixe = obj(path[0], () => { for (let i = 0; i < 3; i++) cyl(path[i], path[i + 1], 0.32, 6, [1, 0.9, 0.55], EMIT); });
+  const sp2 = add(sp, [0, 2.4, 0]);
+  D.feixe = obj(path[0], () => { for (let i = 0; i < 3; i++) cyl(path[i], path[i + 1], 0.32, 6, [1, 0.9, 0.55], EMIT); cyl(path[3], sp2, 0.26, 6, [1, 0.9, 0.55], EMIT); glow(add(sp2, [0, 0, -0.8]), 7, LC, 0.45); glow(add(sp2, [0, 0, -0.8]), 3.5, VERT[4], 0.35); });
   rimShelves(W, [Math.PI * 1.2, Math.PI * 1.8]);
 }
 function alaEco(W) { // o arquivo redondo: estantes de livros em branco, o púlpito com o último livro que lembra
@@ -1209,7 +1209,7 @@ function poser(S, t) {
     const D = DY.peso, w = S.peso, F = D.F, dif = w.L - (1 + w.r), th = sm('peso.th', 0.24 * Math.sign(dif), 0.9), Rb = about(D.PV, mR(F.Z, th));
     OBJS[D.trave].M = Rb;
     D.prato.forEach((k, i) => { OBJS[k].M = mT(sub(xf(Rb, D.e0[i]), D.e0[i])); });
-    D.ing.forEach((k, i) => sumir(k, `peso.i${i}`, i < w.L, 1.5)); // o Peso sorvido some do lingote (vira anel no outro prato)
+    D.ing.forEach((k, i) => sumir(k, `peso.i${i}`, i < w.L && dif >= 0, 1.5)); // virou: o prato alto fica vazio // o Peso sorvido some do lingote (vira anel no outro prato)
     D.aneis.forEach((k, i) => sumir(k, `peso.a${i}`, w.r > i, 3));
     sumir(D.pedra, 'peso.pd', !S.pedras[0]);
     for (const [k, key, v, h] of [[D.col, 'peso.col', w.col, 5], [D.liv, 'peso.liv', w.liv, 4.5]]) { const f = on(key, !v, 0.7); OBJS[k].M = mT([0, f * (h + Math.sin(t * 0.7 + h) * 0.5), 0]); }
@@ -1223,7 +1223,7 @@ function poser(S, t) {
       const s = paradas.indexOf(j), fs = on(`imp.s${j}`, s >= 0, 1.4), ft = on(`imp.t${j}`, w.r[j] < 0, 0.6);
       if (s >= 0) SMV[`imp.slot${j}`] = s;
       const slot = D.degraus[SMV[`imp.slot${j}`] ?? 0], fora = norm(sub(xf(Mo, c), D.oc));
-      let M = mLerp(Mo, mT(sub(slot, c)), fs);
+      let M = mLerp(Mo, mul4(mT(sub(slot, c)), about(c, mS3([0.8, 0.8, 0.8]))), fs);
       if (ft > 0.001) M = mul4(mT(add(scl(fora, ft * 70), [0, ft * 30, 0])), M);
       OBJS[k].M = M; OBJS[k].vis = 1 - sstep(0.4, 1, ft);
     });
@@ -1237,10 +1237,11 @@ function poser(S, t) {
     sumir(D.jaula, 'cal.jau', w.g >= 0, 3); sumir(D.cacos, 'cal.cac', w.g < 0, 3);
     D.brasa.forEach((k, i) => sumir(k, `cal.b${i}`, w.b[i], 3));
     sumir(D.tel, 'cal.tel', w.tel); sumir(D.gelo, 'cal.gel', !w.tel);
-    sumir(D.pedra, 'cal.pd', !S.pedras[2]);
+    sumir(D.pedra, 'cal.pd', !S.pedras[2]); OBJS[D.pedra].M = mT([0, 3.2 * on('cal.sobe', EN.resolvida(S, 2), 1), 0]);
   }
   { // Coesão: as correntes aparecem nas fendas; com o peito cheio, os pedaços voltam ao lugar e a pedra sai
     const D = DY.coe, w = S.coesao, ok = w.peito >= 2, f = sm('coe.f', ok ? 1 : w.peito * 0.14, 0.5);
+    for (const { k } of D.partes) OBJS[k].amp = 1 - f;
     for (const { k, d, p, C } of D.partes) OBJS[k].M = C ? mul4(mT(scl(d, f)), about(p, mLerp(M4I(), C, f))) : mT(scl(d, f)); // segmentos dos braços não giram
     OBJS[D.halo].M = about(D.c0, mS3([1 - 0.85 * f, 1 - 0.85 * f, 1 - 0.85 * f]));
     D.fenda.forEach((k, i) => sumir(k, `coe.f${i}`, w.c.includes(i + 1) && !ok, 3));
@@ -1252,10 +1253,10 @@ function poser(S, t) {
   { // Luz: chama nos acesos, vidro escuro nos apagados; o espelho brilha conforme o que guarda; os seis acesos abrem a grade
     const D = DY.luz, w = S.luz, ok = w.l.every(Boolean), ab = on('luz.ab', ok, 0.8);
     D.chama.forEach((k, i) => sumir(k, `luz.c${i}`, w.l[i], 3)); D.vidro.forEach((k, i) => sumir(k, `luz.v${i}`, !w.l[i], 3));
-    D.esp.forEach((k, i) => { const b = sm(`luz.e${i}`, w.m[i] ? 0.55 + 0.15 * w.m[i] : 0.22, 2); tom(k, [b, b, b]); });
+    D.esp.forEach((k, i) => { const b = sm(`luz.e${i}`, ok ? 0.95 : w.m[i] ? 0.55 + 0.15 * w.m[i] : 0.22, 2); tom(k, [b, b, b]); });
     D.contas.forEach((cs, i) => cs.forEach((k, j) => sumir(k, `luz.k${i}.${j}`, w.m[i] > (j >> 1), 3)));
     OBJS[D.grade].M = about(D.topo, mS3([1, 1 - 0.97 * ab, 1])); sumir(D.gradeLuz, 'luz.gl', !ok, 1);
-    sumir(D.feixe, 'luz.fx', ok, 1.2); sumir(D.pedra, 'luz.pd', !S.pedras[4]);
+    sumir(D.feixe, 'luz.fx', ok, 1.2); sumir(D.pedra, 'luz.pd', !S.pedras[4]); OBJS[D.pedra].M = mT([0, 2.4 * ab, 0]);
   }
   { // Eco: o livro lido fica pálido; a estante que recebeu a memória brilha; a pedra aparece
     const D = DY.eco, w = S.eco, b = sm('eco.liv', w.livro ? 1 : 0.32, 1.5);
@@ -1270,6 +1271,7 @@ function poser(S, t) {
     const raio = Math.sin(Math.PI * Math.min(f * 2.2, 1));
     tom(D.RAIO, [1, 1, 1], raio * 1.4); OBJS[D.RAIO].vis = 1 - sstep(0.45, 0.6, f);
     const g = sstep(0.5, 1, f);
+    for (const [i, s] of [[0, 1], [3, -1]]) OBJS[D.SOCK[i]].M = OBJS[D.PPORTA[i]].M = mT([s * 0.8 * g, 0, 0]);
     D.FOLHA.forEach((k, i) => { OBJS[k].M = mT([(i ? 1 : -1) * 5.6 * g, g * (0.8 + Math.sin(t * 0.9 + i) * 0.15), 3.2 * g]); }); // Ermas de Peso: flutuam para fora
     sumir(D.ALEM, 'porta.alem', f > 0.6, 0.6);
   }
@@ -1314,7 +1316,7 @@ const SCENE = COMMON + /* wgsl */ `
 const ORB = vec3f(${ORB.map((v) => v.toFixed(3)).join(', ')});
 struct VI { @location(0) p: vec3f, @location(1) n: vec3f, @location(2) c: vec3f, @location(3) m: f32, @location(4) o: f32 };
 // peças dos enigmas: matriz e cor (rgb multiplica, a soma) por objeto; o 0 é o mundo parado
-struct OB { m: mat4x4f, k: vec4f };
+struct OB { m: mat4x4f, k: vec4f, a: vec4f }; // a.x: quanto a peça flutua (0 = parada)
 @group(0) @binding(3) var<uniform> obs: array<OB, 192>;
 struct VO { @builtin(position) pos: vec4f, @location(0) wp: vec3f, @location(1) n: vec3f, @location(2) c: vec3f, @location(3) @interpolate(flat) m: f32 };
 struct PN { p: vec3f, n: vec3f };
@@ -1337,10 +1339,10 @@ fn place(v: VI) -> PN {
   return PN((M * vec4f(v.p, 1.0)).xyz, select(v.n, n / max(l, 1e-6), l > 1e-6));
 }
 @vertex fn vs(v: VI) -> VO {
-  var o: VO; let q = place(v); let a = anim(q.p, q.n, v.m); let k = obs[u32(v.o + 0.5)].k;
-  o.pos = u.vp * vec4f(a.p, 1.0); o.wp = a.p; o.n = a.n; o.c = v.c * k.rgb + vec3f(k.a); o.m = v.m; return o;
+  var o: VO; let q = place(v); let a = anim(q.p, q.n, v.m); let B = obs[u32(v.o + 0.5)]; let k = B.k; let ap = mix(q.p, a.p, B.a.x);
+  o.pos = u.vp * vec4f(ap, 1.0); o.wp = ap; o.n = a.n; o.c = v.c * k.rgb + vec3f(k.a); o.m = v.m; return o;
 }
-@vertex fn vsShadow(v: VI) -> @builtin(position) vec4f { let q = place(v); return u.lvp * vec4f(anim(q.p, q.n, v.m).p, 1.0); }
+@vertex fn vsShadow(v: VI) -> @builtin(position) vec4f { let q = place(v); return u.lvp * vec4f(mix(q.p, anim(q.p, q.n, v.m).p, obs[u32(v.o + 0.5)].a.x), 1.0); }
 fn shadow(wp: vec3f, n: vec3f) -> f32 {
   let lp = u.lvp * vec4f(wp + n * 0.18, 1.0);
   let uv = vec2f(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
@@ -1616,7 +1618,7 @@ const mkBuf = (data, usage) => { const b = device.createBuffer({ size: Math.max(
 const obuf = mkBuf(new Float32Array(OB), GPUBufferUsage.VERTEX);
 const vbuf = mkBuf(new Float32Array(V), GPUBufferUsage.VERTEX), ibuf = mkBuf(new Uint32Array(I), GPUBufferUsage.INDEX);
 const GLOWF = new Float32Array(GLOW.length + 96 * 8), gbuf = mkBuf(GLOWF, GPUBufferUsage.VERTEX); let NGLOW = GLOW.length / 8;
-const OBF = new Float32Array(192 * 20), objbuf = device.createBuffer({ size: OBF.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+const OBF = new Float32Array(192 * 24), objbuf = device.createBuffer({ size: OBF.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 const sbuf = mkBuf(new Float32Array(SMOKE), GPUBufferUsage.VERTEX), NSMOKE = SMOKE.length / 4;
 const ubuf = device.createBuffer({ size: 320, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
@@ -1735,9 +1737,9 @@ function atualizar(t) {
     let m = k ? mul4(o.M, about(o.pv, mS3([o.vis, o.vis, o.vis]))) : M4I(), ev = k ? o.vis : 1;
     if (o.pai) { m = mul4(FM[o.pai], m); ev *= EV[o.pai]; }
     FM[k] = m; EV[k] = ev;
-    OBF.set(m, k * 20); OBF.set(o.k, k * 20 + 16); if (k && k === HL) OBF[k * 20 + 19] += 0.18;
+    OBF.set(m, k * 24); OBF.set(o.k, k * 24 + 16); OBF[k * 24 + 20] = o.amp ?? 1; if (k && k === HL) OBF[k * 24 + 19] += 0.18;
   }
-  device.queue.writeBuffer(objbuf, 0, OBF, 0, OBJS.length * 20);
+  device.queue.writeBuffer(objbuf, 0, OBF, 0, OBJS.length * 24);
   GLOWF.set(GLOW);
   for (let i = 0; i < GOB.length; i++) {
     const k = GOB[i]; if (!k) continue;
