@@ -845,32 +845,35 @@ function panoD(mapa, mat, linhas, dobras, col, onda = 0.3, esp = 0.14, M = 22, C
   // pedestal de rocha, baixo e arredondado
   lathe(Sp(0, -0.9, 0), [[0.01, 0, 0, 0, OLDD], [5.9 * S, 0.02 * S, 0.03, 0.05, OLDD], [6.1 * S, 0.55 * S, 0.04, 0.1, OLDD], [5.6 * S, 0.9 * S, 0.02, 0, oc], [0.01, 0.92 * S, 0, 0, oc]], 40, 3.3, ID, OLD);
   // pernas (a direita aparece pelo manto, joelho erguido)
-  membro([[1.5, 5.2, -1.2], [1.8, 6.1, 1.4], [1.9, 6.15, 3.3]], [1.6, 1.4, 1.12], PANO);
-  membro([[1.9, 6.15, 3.4], [1.95, 3.6, 3.7], [1.9, 1.0, 3.5]], [1.0, 0.85, 0.6]);
-  bola([1.9, 6.0, 3.5], [1.02, 0.98, 1.02]); // joelho
-  membro([[1.9, 1.4, 3.5], [1.9, 0.72, 3.65], [1.9, 0.48, 4.3], [1.9, 0.3, 4.95]], [0.6, 0.62, 0.46, 0.3]); // tornozelo e peito do pé
-  bola([1.9, 0.28, 3.5], [0.5, 0.36, 0.55]); bola([1.9, 0.24, 4.75], [0.68, 0.26, 0.5]); // calcanhar e planta
+  membro([[1.5, 5.2, -1.2], [1.8, 6.1, 1.4], [1.9, 6.1, 3.4]], [1.5, 1.3, 1.02]);
+  membro([[1.9, 6.1, 3.4], [1.95, 3.6, 3.7], [1.9, 1.6, 3.5], [1.9, 0.5, 3.5]], [1.02, 0.85, 0.58, 0.56]);
+  bola([1.9, 6.08, 3.42], [1.05, 1.04, 1.05]); // joelho
+  blob(Sp(1.9, 0.42, 4.15), [0.6 * S, 0.42 * S, 1.15 * S], ICO3, oc, OLD, 0, 0, rotXZ(0.2, 0)); // peito do pé: uma cunha só, do tornozelo aos dedos
+  bola([1.9, 0.3, 3.35], [0.52, 0.4, 0.56]); bola([1.9, 0.22, 4.8], [0.68, 0.24, 0.5]); // calcanhar e planta
+  // o pano que cai sobre a coxa erguida, do quadril até perto do joelho
+  panoD((x, y, z) => Sp(1.66 - x - 0.08 * y, 5.75 - z - 0.13 * y, 0.6 - y), OLD, [[1.7, 0, 1.5, 1.5, 1.9, 0.03], [0.6, 0, 1.62, 1.58, 1.95, 0.07], [-0.6, 0, 1.58, 1.5, 2.0, 0.1], [-1.75, 0, 1.5, 1.42, 2.05, 0.13]], 9, PANO, 0.1, 0.12, 16);
   for (let j = 0; j < 5; j++) bola([1.36 + j * 0.27, 0.2, 5.28 - j * j * 0.025], [j ? 0.13 : 0.19, j ? 0.14 : 0.18, 0.26]); // dedos, o maior para dentro
-  membro([[-1.5, 5.4, -1.0], [-1.75, 3.2, -1.7], [-1.9, 1.15, -2.3]], [1.55, 1.35, 1.1], PANO); // coxa esquerda descendo para trás, até o joelho no chão
-  bola([-1.9, 0.95, -2.4], [1.05, 0.92, 1.05], PANO); // o joelho apoiado
-  membro([[-1.9, 0.85, -2.6], [-2.0, 0.75, -3.9], [-2.05, 0.7, -4.8]], [0.95, 0.75, 0.42]); // canela deitada para trás
-  bola([-2.05, 0.62, -5.0], [0.55, 0.62, 0.5]); // o calcanhar
-  for (let j = 0; j < 4; j++) bola([-2.4 + j * 0.23, 0.15, -5.2], [0.15, 0.15, 0.26]); // dedos dobrados no chão
+  membro([[-1.5, 5.4, -1.0], [-1.65, 3.2, -1.75], [-1.9, 1.15, -2.3]], [1.3, 1.2, 1.04]); // coxa esquerda descendo para trás, até o joelho no chão
+  bola([-1.9, 0.95, -2.35], [1.06, 0.94, 1.06]); // o joelho apoiado
+  membro([[-1.9, 0.9, -2.5], [-2.0, 1.0, -3.7], [-2.05, 1.2, -4.75]], [0.95, 0.76, 0.46]); // canela deitada para trás
+  bola([-2.05, 1.28, -4.95], [0.48, 0.5, 0.44]); bola([-2.05, 0.8, -4.95], [0.46, 0.66, 0.34]); bola([-2.05, 0.34, -4.85], [0.64, 0.32, 0.42]); // pé apoiado na ponta: calcanhar, sola e a base dos dedos
+  for (let j = 0; j < 5; j++) bola([-1.55 - j * 0.25, 0.16, -4.45 - j * 0.04], [j ? 0.13 : 0.18, 0.15, 0.3]); // dedos dobrados para a frente, no chão
   // saiote: pano curto em dobras em volta do quadril, mais comprido atrás; deixa as pernas à mostra
-  panoD(Sp, OLD, [[6.4, -0.9, 2.0, 1.75, Math.PI, 0.05], [5.6, -0.9, 2.45, 2.2, Math.PI, 0.12], [4.5, -0.9, 2.7, 2.5, Math.PI, 0.2], [3.5, -0.95, 2.95, 2.75, Math.PI, 0.28]], 18, PANO, 0.4);
+  panoD(Sp, OLD, [[6.4, -0.9, 2.0, 1.75, Math.PI, 0.05], [5.6, -0.95, 2.6, 2.25, Math.PI, 0.12], [4.5, -1.0, 2.95, 2.6, Math.PI, 0.2], [3.3, -1.1, 3.2, 2.85, Math.PI, 0.28]], 18, PANO, 0.4);
   ring(Sp(0, 6.3, -0.9), UP, 2.15 * S, 0.17 * S, OLDD, OLD, 40, 8); // faixa na cintura
   membro([[0.7, 6.2, 1.6], [0.95, 4.8, 1.95], [0.85, 3.4, 2.1]], [0.32, 0.26, 0.18], OLDD, 8); // ponta da faixa
   // tronco esguio, de cintura marcada, inclinado para a frente; o manto cai pelas costas em pregas até o chão
   loft([[0, 6.0, -0.9], [0, 7.2, -0.85], [0, 8.4, -0.75], [0, 9.6, -0.6], [0, 10.6, -0.5], [0, 11.5, -0.5], [0, 12.2, -0.5], [0, 12.8, -0.5], [0, 13.1, -0.5]],
     [1.9, 1.65, 1.8, 2.0, 2.1, 2.15, 2.0, 1.35, 0.85], [1.45, 1.3, 1.4, 1.7, 1.72, 1.45, 1.15, 0.9, 0.75], PANO, 32); // tronco
-  membro([[-1.7, 12.75, -0.7], [-1.75, 12.2, 0.2], [-1.0, 10.9, 1.0], [0.5, 9.3, 1.05], [1.4, 7.6, 0.05], [1.75, 6.5, -0.5]], [0.3, 0.34, 0.38, 0.42, 0.4, 0.34], scl(OLDC, 0.88), 12); // o pano que cruza o peito
+  membro([[-1.7, 12.75, -0.7], [-1.75, 12.2, 0.2], [-1.0, 10.9, 1.0], [0.5, 9.3, 1.05], [1.25, 7.6, 0.1], [1.3, 6.2, -0.6]], [0.3, 0.34, 0.38, 0.42, 0.38, 0.2], scl(OLDC, 0.88), 12); // o pano que cruza o peito
   // o manto: uma folha só, que nasce na gola, assenta nos ombros e abre em dobras até acima da canela
   const manto = panoD(Sp, OLD, [[13.05, -0.5, 1.0, 0.9, 1.75, 0.02], [12.65, -0.5, 1.75, 1.25, 1.9, 0.04], [11.9, -0.45, 2.6, 1.55, 1.95, 0.08], [10.4, -0.5, 3.15, 1.95, 1.75, 0.16], [8.2, -0.8, 3.15, 2.0, 1.6, 0.26], [5.6, -1.0, 3.4, 2.6, 1.55, 0.36], [2.5, -1.4, 4.0, 3.5, 1.5, 0.5]], 13, PANO, 0.45);
   tube(manto.bar(0.02, 0.07), Array(13 * 6 + 1).fill(0.17 * S), 8, scl(OLDC, 0.88), OLD); // a bainha da gola
   // braços finos com mangas que se abrem no cotovelo; as mãos em concha sob o Âmago
   const A = [0, 10.9, 5.0], AR = 1.75;
   for (const sx of [-1, 1]) {
-    loft([[sx * 1.95, 11.3, -0.45], [sx * 2.6, 10.5, 0.0], [sx * 2.95, 9.4, 0.9], [sx * 2.85, 8.6, 1.8], [sx * 2.65, 8.2, 2.35]], [0.48, 0.5, 0.52, 0.55, 0.55], [0.48, 0.52, 0.58, 0.7, 0.78], PANO, 22, [0, 1, 0]); // manga justa, que só se abre um pouco sob o antebraço
+    const mg = membro([[sx * 1.95, 11.3, -0.45], [sx * 2.6, 10.5, 0.0], [sx * 2.92, 9.5, 0.75], [sx * 2.8, 9.02, 1.6], [sx * 2.45, 9.14, 2.55], [sx * 2.2, 9.21, 3.05]], [0.48, 0.52, 0.55, 0.56, 0.5, 0.5], PANO, 20); // manga justa, que dobra no cotovelo e acaba no meio do antebraço
+    ring(mg.at(-1), norm(sub(mg.at(-1), mg.at(-2))), 0.47 * S, 0.07 * S, scl(OLDC, 0.88), OLD, 24, 6); // punho da manga
     membro([[sx * 2.85, 9.0, 1.6], [sx * 2.3, 9.2, 2.9], [sx * 1.6, 9.35, 4.2], [sx * 1.15, 9.3, 4.75]], [0.42, 0.38, 0.3, 0.26]); // antebraço que afina no pulso e entra na palma
     blob(Sp(sx * 0.95, 9.25, 4.95), [0.75 * S, 0.32 * S, 0.9 * S], ICO3, oc, OLD, 0, 0, rotXZ(0, -sx * 0.35)); // palma
     for (let j = 0; j < 4; j++) { // dedos subindo pela esfera
@@ -900,8 +903,9 @@ function panoD(mapa, mat, linhas, dobras, col, onda = 0.3, esp = 0.14, M = 22, C
   cab([0, -0.95, 0.5], [0.68, 0.5, 0.62]); // queixo
   for (const sx of [-1, 1]) cab([sx * 0.45, 0.15, 1.25], [0.27, 0.08, 0.1], lid); // pálpebras fechadas
   fio([[0, 0.2, 1.4], [0, -0.1, 1.54], [0, -0.3, 1.6], [0, -0.38, 1.5]], [0.08, 0.1, 0.12, 0.09]); // nariz
-  cab([0, -0.78, 1.24], [0.25, 0.09, 0.1], lid); // lábio de baixo
-  cab([0, -0.67, 1.31], [0.14, 0.03, 0.04], DK); // a boca entreaberta: ainda sopra
+  cab([0, -0.92, 1.15], [0.24, 0.09, 0.1], lid); // lábio de baixo
+  cab([0, -0.74, 1.2], [0.22, 0.06, 0.09], lid); // lábio de cima
+  cab([0, -0.825, 1.24], [0.13, 0.02, 0.03], DK); // a boca entreaberta: ainda sopra
   cab([0, 0.15, -0.3], [1.36, 1.5, 1.45], CAB, 0.02, 9); // o véu: cobre a cabeça
   fio([[-1.2, -1.5, 0.2], [-1.32, -0.3, 0.75], [-1.0, 0.85, 0.95], [0, 1.35, 1.0], [1.0, 0.85, 0.95], [1.32, -0.3, 0.75], [1.2, -1.5, 0.2]], [0.17, 0.18, 0.18, 0.18, 0.18, 0.18, 0.17], CAB, 10); // a bainha que emoldura o rosto
   panoD(hp, HM, [[1.0, -0.3, 1.05, 1.05, 1.75, 0.02], [0.2, -0.3, 1.4, 1.48, 1.75, 0.03], [-0.8, -0.3, 1.42, 1.45, 1.8, 0.07], [-2.3, -0.35, 1.6, 1.6, 1.7, 0.18]], 9, CAB, 0.2, 0.1, 14); // e cai em dobras pela nuca e pelos lados
@@ -980,7 +984,7 @@ function alaPeso(W) { // a balança: a pedra está no prato que pende no alto. O
   const c0 = P(7.2, 1.35, 9.2), c1 = P(10.8, 1.45, 6.8);
   D.col = obj(lerp(c0, c1, 0.5), () => { cyl(c0, c1, 1.35, 12, OLDC, OLD); for (const t of [0.12, 0.88]) ring(lerp(c0, c1, t), sub(c1, c0), 1.37, 0.12, OLDD, OLD, 16, 4); });
   hot('peso.col', lerp(c0, c1, 0.5), 2.7, D.col);
-  D.liv = obj(P(-12.8, 1, 3.4), () => { stack(P(-13.4, 0, 3), 7, 0.4); stack(P(-11.8, 0, 4), 4, 1.3); });
+  D.liv = obj(P(-12.8, 1, 3.4), () => { stack(P(-14.0, 0, 2.7), 7, 0.4); stack(P(-11.1, 0, 4.4), 4, 1.3); });
   hot('peso.liv', P(-12.8, 1.4, 3.4), 2.4, D.liv);
   for (const [x, y, z] of [[-23, 34, 10], [4, 38, 10], [14, 29, -12], [-6, 42, -14]]) { // estantes de cabeça para baixo (Ermas de Peso)
     const m = ph(), o = P(x, y, z);
@@ -1032,7 +1036,7 @@ function alaCalor(W) { // observatório partido: a tempestade engaiolada, as gra
     if (angD(a, Math.atan2(ce[2] - W.z, ce[0] - W.x)) < 0.4) continue;
     const arc = (u0, u1, off) => { const pts = []; for (let s = 0; s <= 10; s++) { const u = mix(u0, u1, s / 10); pts.push(add([W.x + Math.cos(a) * 13.5 * Math.cos(u), W.h + 2.4 + 14 * Math.sin(u), W.z + Math.sin(a) * 13.5 * Math.cos(u)], off)); } tube(pts, pts.map(() => 0.32), 6, BRASS, METAL); };
     arc(0, (Math.PI / 2) * br, [0, 0, 0]);
-    if (br < 1) arc((Math.PI / 2) * (br + 0.12), Math.PI / 2 - 0.1, [Math.cos(a) * 3, 4, Math.sin(a) * 3]);
+    if (br < 1 && angD(a, Math.atan2(W.z - ce[2], W.x - ce[0])) > 0.45) arc((Math.PI / 2) * (br + 0.12), Math.PI / 2 - 0.1, [Math.cos(a) * 3, 4, Math.sin(a) * 3]);
   }
   ring([W.x, W.h + 16.4, W.z], UP, 1.6, 0.4, BRASS, METAL, 20, 6);
   fcyl(F, [0, 0, 0], [0, 1, 0], 5.6, 22, OLDC, OLD);
@@ -1059,7 +1063,7 @@ function alaCalor(W) { // observatório partido: a tempestade engaiolada, as gra
   D.brilho = obj(F.P(0, 6.5, 0), () => { glow(F.P(0, 6.5, 0), 16, [1, 0.6, 0.3], 0.6); glow(F.P(0, 6.5, 0), 7, [0.6, 0.7, 1], 0.3); });
   const t0 = F.P(-8, 5.5, -6), dir = norm(sub(STORM, t0)), t1 = add(t0, scl(dir, 13)), tb = add(t0, scl(dir, -4));
   tube([tb, t0, t1], [0.9, 1.05, 1.35], 12, BRASS, METAL);
-  for (const f of [0.15, 0.55, 0.9]) ring(lerp(tb, t1, f), dir, 1.25 + f * 0.25, 0.14, BRONZE, METAL, 18, 5);
+  for (const f of [0.15, 0.55, 0.9]) ring(lerp(tb, t1, f), dir, f < 4 / 17 ? 0.9 + f * 0.64 : 1.05 + (f - 4 / 17) * 0.39, 0.16, BRONZE, METAL, 18, 5);
   for (let j = 0; j < 3; j++) { const a = (j * TAU) / 3; cyl(t0, F.P(-8 + Math.cos(a) * 3, 0, -6 + Math.sin(a) * 3), 0.2, 5, BRONZE, METAL); }
   D.gelo = obj(t1, () => { blob(t1, [1.45, 1.45, 0.5], ICO1, [0.8, 0.92, 1], METAL, 0, 0, rotXZ(0, 0, -Math.atan2(dir[0], dir[2]))); }); // a lente congelada
   D.tel = obj(t1, () => { ring(t1, dir, 1.3, 0.12, [1, 0.62, 0.3], EMIT, 18, 4); glow(t1, 4, [1, 0.6, 0.3], 0.7); });
@@ -1086,7 +1090,7 @@ function alaCoesao(W) { // a estátua explodida, parada no instante da ruptura; 
   const seg = (a, b, r0, r1, manga) => { const k = obj(lerp(X(...a), X(...b), 0.5), () => { const m = OLD + ph(), mm = lerp(X(...a), X(...b), 0.5), md = scl(sub(A(...b), A(...a)), 0.5), pa = sub(mm, md), pb = add(mm, md); /* no tamanho real: montado, um pedaço encosta no outro */ tube([pa, lerp(pa, pb, 0.5), pb], [r0 * K, (r0 + r1) * 0.48 * K, r1 * K], 16, OLDC, m); blob(pa, [r0 * K, r0 * K, r0 * K], ICO2, OLDC, m); blob(pb, [r1 * K, r1 * K, r1 * K], ICO2, OLDC, m); }); D.partes.push({ k, d: sub(lerp(A(...a), A(...b), 0.5), lerp(X(...a), X(...b), 0.5)) }); };
   const FRC = [0.88, 0.84, 0.76], LID = scl(OLDC, 0.8), DKC = [0.22, 0.18, 0.22];
   const mao = (L, d, lado, M) => { // palma e dedos, em coordenadas da peça: d aponta os dedos, lado abre a mão
-    blob(L([0, 0, 0]), [0.4 * K, 0.4 * K, 0.4 * K], ICO2, OLDC, M);
+    blob(L([0, 0, 0]), [0.4 * K, 0.4 * K, 0.4 * K], ICO2, OLDC, M); tube([scl(d, -0.8), scl(d, -0.4), [0, 0, 0]].map(L), [0.34 * K, 0.35 * K, 0.38 * K], 14, OLDC, M); // o punho entra no antebraço
     for (let j = 0; j < 4; j++) { const o = (j - 1.5) * 0.32, b0 = add(scl(lado, o), scl(d, 0.45)), pts = [b0, add(b0, scl(d, 0.6)), add(add(b0, scl(d, 1.05)), [0, -0.15, 0])].map(L); tube(pts, [0.2 * K, 0.18 * K, 0.14 * K], 8, OLDC, M); }
     const t0 = scl(lado, -0.55), tp = [t0, add(t0, add(scl(d, 0.45), scl(lado, -0.25)))].map(L); tube(tp, [0.22 * K, 0.16 * K], 8, OLDC, M);
   };
@@ -1096,8 +1100,8 @@ function alaCoesao(W) { // a estátua explodida, parada no instante da ruptura; 
     for (const sx of [-1, 1]) { bl([sx * 0.38, 0.08, 1.12], [0.27, 0.07, 0.1], LID); bl([sx * 1.08, -0.2, 0.05], [0.16, 0.36, 0.26]); }
     tube([[0, 0.25, 1.2], [0, -0.15, 1.42], [0, -0.32, 1.32]].map(L), [0.09 * K, 0.14 * K, 0.12 * K], 8, OLDC, M); // nariz
     bl([0, -0.6, 1.16], [0.24, 0.07, 0.09], LID); bl([0, -0.6, 1.2], [0.16, 0.02, 0.04], DKC); // boca
-    bl([0, 0.2, -0.3], [1.3, 1.42, 1.3], scl(OLDC, 0.86)); panoD((x, y, z) => L([x, y, z]), M, [[1.0, -0.3, 1.0, 0.95, 1.75, 0.02], [0.2, -0.3, 1.33, 1.33, 1.75, 0.03], [-0.8, -0.3, 1.35, 1.3, 1.8, 0.07], [-2.4, -0.4, 1.6, 1.5, 1.7, 0.18]], 9, scl(OLDC, 0.86), 0.2, 0.1, 14); // o véu, que cai em dobras até os ombros
-    tube(curvaCR([[-1.05, -1.4, 0.2], [-1.18, -0.3, 0.7], [-0.9, 0.85, 0.9], [0, 1.3, 0.95], [0.9, 0.85, 0.9], [1.18, -0.3, 0.7], [1.05, -1.4, 0.2]].map(L)), Array(37).fill(0.15 * K), 10, scl(OLDC, 0.86), M); // a bainha do véu
+    bl([0, 0.2, -0.2], [1.3, 1.42, 1.35], scl(OLDC, 0.86)); panoD((x, y, z) => L([x, y, z]), M, [[1.0, -0.2, 1.0, 1.0, 1.85, 0.02], [0.2, -0.2, 1.33, 1.38, 1.88, 0.03], [-0.8, -0.2, 1.35, 1.35, 1.88, 0.07], [-2.4, -0.3, 1.6, 1.5, 1.8, 0.18]], 9, scl(OLDC, 0.86), 0.2, 0.1, 14); // o véu, que cai em dobras até os ombros
+    tube(curvaCR([[-1.3, -1.4, 0.1], [-1.25, -0.3, 0.2], [-0.95, 0.85, 0.48], [0, 1.36, 0.6], [0.95, 0.85, 0.48], [1.25, -0.3, 0.2], [1.3, -1.4, 0.1]].map(L)), Array(37).fill(0.15 * K), 10, scl(OLDC, 0.86), M); // a bainha do véu
   });
   piece(0, 16.6, 0, null, OLDC, (m, r, L) => tube([[0, -0.5, 0], [0, 0.5, 0]].map(L), [0.5 * K, 0.45 * K], 16, OLDC, OLD + m)); // pescoço
   for (const sx of [-1, 1]) piece(sx * 1.5, 13.6, 0, null, OLDC, (m, r, L) => { // tronco rachado ao meio: cada metade é meio tronco liso, fechado pela face da quebra, com metade do manto nas costas
@@ -1115,14 +1119,14 @@ function alaCoesao(W) { // a estátua explodida, parada no instante da ruptura; 
     for (let j = 0; j < 12; j++) { const a = (j / 12) * TAU + 0.2, c = Math.cos(a), sn = Math.sin(a); tube([[c * 1.95, 2.0, sn * 1.95], [c * 2.3, 0.2, sn * 2.3], [c * 2.75, -1.9, sn * 2.75]].map(L), [0.1 * K, 0.17 * K, 0.22 * K], 8, OLDC, OLD + m); }
   });
   for (const sx of [-1, 1]) piece(sx * 2.9, 15.9, 0, null, OLDC, (m, r, L) => blob(L([-sx * 0.55, -0.25, -0.15]), [0.8 * K, 0.5 * K, 0.95 * K], ICO3, scl(OLDC, 0.86), OLD + m, 0.03, sx, comp(r, rotXZ(0, 0, sx * 0.45)))); // o manto sobre os ombros
-  seg([-2.65, 15.1, 0.1], [-3.15, 12.6, 0.45], 0.46, 0.4); seg([-3.15, 12.6, 0.45], [-3.0, 9.9, 1.2], 0.4, 0.34, true); // braço que pende
-  piece(-2.95, 9.4, 1.45, null, OLDC, (m, r, L) => mao(L, norm([0.1, -0.95, 0.25]), [0, 0, 1], OLD + m));
+  seg([-2.65, 15.1, 0.1], [-3.4, 12.6, 0.3], 0.46, 0.4); seg([-3.4, 12.6, 0.3], [-3.75, 10.0, 0.9], 0.4, 0.34, true); // braço que pende
+  piece(-3.8, 9.5, 1.05, null, OLDC, (m, r, L) => mao(L, norm([0.1, -0.95, 0.25]), [0, 0, 1], OLD + m));
   seg([3.4, 15.6, 0.3], [4.8, 15.2, 2.4], 0.5, 0.42); seg([4.8, 15.2, 2.4], [6.2, 14.9, 4.5], 0.42, 0.36, true); // braço estendido para a frente
   piece(6.5, 14.8, 5.2, null, OLDC, (m, r, L) => mao(L, norm([0.5, -0.1, 0.85]), norm([0.85, 0, -0.5]), OLD + m));
   D.halo = obj(c0, () => { for (let j = 0; j < 22; j++) { const d = norm([rnd(-1, 1), rnd(-0.8, 0.8), rnd(-1, 1)]); rockM(add(c0, scl(d, rnd(5, 17))), [rnd(0.25, 0.5), rnd(0.2, 0.4), rnd(0.25, 0.45)], OLDC, OLD + ph()); } });
   D.pedra = obj(c0, () => stoneAt(c0, 3));
   hot('coe.pedra', c0, 1.9, D.pedra, PEDRA(3));
-  const saia = X(0, 6.2, 0), braco = X(-2.9, 9.3, 2.0), cab = X(0, 18.4, 0), postes = [];
+  const saia = X(0, 6.2, 0), braco = X(-3.8, 9.5, 1.05), cab = X(0, 18.4, 0), postes = [];
   for (const [p, r] of [[cab, 2.6], [saia, 3.0], [braco, 1.9], [X(6.5, 14.8, 5.2), 1.6]]) hot('coe.frag', p, r, 0);
   for (const p of [X(-1.5, 13.6, 0), X(1.5, 13.6, 0)]) hot('coe.peito', p, 2.6, 0);
   hot('coe.peito', c0, 2.0, 0);
