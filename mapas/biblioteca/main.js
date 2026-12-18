@@ -734,7 +734,7 @@ for (const sx of [-1, 1]) boxA([sx * 5.4, 11, DZ + 0.7], 1.3, 6, 0.9, OLDC, OLD)
 boxA([0, 18, DZ + 0.8], 7.2, 1.1, 1.05, OLDC, OLD);
 rbox([-3.3, 20.1, DZ + 0.6], 3.9, 0.7, 0.9, rotXZ(0, 0.36), OLDC, OLD); // frontão, metade esquerda inteira
 rbox([2.4, 19.6, DZ + 0.6], 2.6, 0.7, 0.9, rotXZ(0, -0.36), OLDC, OLD); // metade direita partida
-rbox([6.6, 23.5, DZ + 1.4], 1.3, 0.6, 0.8, rotXZ(0.3, -0.9), OLDC, OLD + ph()); // e o pedaço que falta, flutuando
+rbox([8.2, 18.5, DZ + 8], 1.3, 0.6, 0.8, rotXZ(0.3, -0.9), OLDC, OLD + ph()); // e o pedaço que falta, flutuando
 // as duas folhas (e tudo o que está gravado nelas) são peças: com as seis pedras, afastam-se sem tocar o chão
 const RAIO = novoObj([0, 11.2, DZ + 0.66]), FOLHA = [novoObj([-2.05, 10.5, DZ + 0.3]), novoObj([2.05, 10.5, DZ + 0.3])], lado = (x) => FOLHA[x < 0 ? 0 : 1];
 boxA([0, 10.5, DZ + 0.05], 4.05, 5.45, 0.06, [0.03, 0.025, 0.045], PLAIN); // o escuro atrás das folhas
@@ -793,53 +793,123 @@ rsync(1629);
 for (let j = 0; j < 16; j++) blob([rnd(-7.4, 7.4), 19.1, DZ + rnd(0, 1.6)], [rnd(0.6, 1.2), rnd(0.25, 0.45), rnd(0.5, 0.9)], ICO1, pick([[0.36, 0.62, 0.36], [0.3, 0.54, 0.36]]), LEAF, 0.3, j);
 for (let j = 0; j < 7; j++) { const x = rnd(-6.8, 6.8), p = [x, 18.6, DZ + 1.9], l = rnd(2.5, 7), pts = []; for (let s = 0; s <= 5; s++) pts.push(add(p, [Math.sin(s * 1.3 + x) * 0.2, -(l * s) / 5, 0.1])); tube(pts, pts.map((_, s) => 0.14 * (1 - s / 7)), 5, [0.32, 0.58, 0.38], pts.map((_, s) => LEAF + 0.02 + (0.4 * s) / 5), true); }
 for (let j = 0; j < 9; j++) rockM([rnd(-9, 9), 5.2, rnd(DZ + 1, DZ + 6)], [rnd(0.4, 0.9), rnd(0.3, 0.6), rnd(0.4, 0.9)], OLDD, OLD);
-// A Que Respira: a primeira sopradora, ajoelhada (um joelho no chão, o outro erguido), oferecendo um Âmago de pedra; a cabeça partida flutua
-{
-  const S = 3.5, O = [0, 20.2, -14.5], Sp = (x, y, z) => add(O, [x * S, y * S, z * S]), oc = OLDC, FR = [0.88, 0.84, 0.76];
-  boxA([0, 19.6, -13], 17, 0.6, 15, OLDD, OLD);
-  lathe(Sp(0, 0, -1.5), [[0.01, 0, 0, 0, oc], [3.4 * S, 0.1 * S, 0.06, 0.1, oc], [3.3 * S, 1.2 * S, 0.08, 0.3, oc], [3.0 * S, 3 * S, 0.08, 0.3, oc], [2.7 * S, 5.4 * S, 0.05, 0.1, oc], [0.01, 6 * S, 0, 0, oc]], 10, 1.7, ID, OLD); // manto em volta do quadril
-  const limb = (pts, rs) => { tube(pts.map((p) => Sp(...p)), rs.map((r) => r * S), 6, oc, OLD); for (let k = 1; k < pts.length; k++) blob(Sp(...pts[k]), [rs[k] * S, rs[k] * S, rs[k] * S], ICO1, oc, OLD); };
-  limb([[-1.8, 5.2, -1.5], [-2.6, 1.1, 2.6], [-4.4, 0.8, -2.6]], [1.65, 1.3, 0.9]); // joelho esquerdo no chão, canela de lado
-  rbox(Sp(-4.9, 0.45, -3.4), 0.7 * S, 0.45 * S, 1.0 * S, rotXZ(0, 0, -0.5), oc, OLD);
-  limb([[1.8, 5.2, -1.5], [2.2, 6.2, 3.4], [2.2, 0.9, 3.6]], [1.65, 1.38, 0.95]); // joelho direito erguido
-  rbox(Sp(2.2, 0.45, 4.4), 0.85 * S, 0.45 * S, 1.1 * S, ID, oc, OLD); // pé
-  lathe(Sp(0, 5.0, -1.5), [[3.0 * S, 0, 0.03, 0, oc], [3.3 * S, 3 * S, 0.04, 0.1, oc], [3.9 * S, 6.4 * S, 0.04, 0.1, oc], [3.6 * S, 8.8 * S, 0.03, 0, oc], [1.4 * S, 10.3 * S, 0, 0, oc], [0.01, 10.5 * S, 0, 0, oc]], 10, 2.3, rotXZ(0.12, 0), OLD);
-  blob(Sp(0, 13, -2.6), [4.6 * S, 3 * S, 2.5 * S], ICO2, oc, OLD, 0.08, 4); // manto nas costas
-  for (const sx of [-1, 1]) {
-    const sh = Sp(sx * 3.9, 14, -0.4), el = Sp(sx * 4.5, 9.8, 1.8), hd = Sp(sx * 1.8, 9.6, 4.4);
-    blob(sh, [1.8 * S, 1.6 * S, 1.8 * S], ICO2, oc, OLD);
-    tube([sh, el], [1.2 * S, 1.0 * S], 6, oc, OLD); blob(el, [1.0 * S, 1.0 * S, 1.0 * S], ICO1, oc, OLD);
-    tube([el, hd], [0.95 * S, 0.8 * S], 6, oc, OLD); blob(hd, [0.95 * S, 0.75 * S, 1.25 * S], ICO1, oc, OLD);
-    rockM(add(lerp(sh, el, sx < 0 ? 0.45 : 0.6), [sx * 1.05 * S, 0, 0]), [0.45 * S, 0.35 * S, 0.4 * S], FR, OLD); // lasca que falta
+// A Que Respira: a primeira sopradora, ajoelhada (joelho esquerdo no chão, direito erguido), oferecendo nas mãos em concha um Âmago de pedra.
+// A cabeça partiu e flutua acima, de olhos fechados e lábios entreabertos: ainda respira. Formas lisas (curvas e esferas finas), manto com pregas.
+const curvaCR = (P, n = 6) => { // Catmull-Rom: curva lisa pelos pontos
+  const out = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[Math.max(i - 1, 0)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(i + 2, P.length - 1)];
+    for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t; out.push([0, 1, 2].map((j) => 0.5 * (2 * p1[j] + (p2[j] - p0[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t3))); }
   }
-  { const A = [1.8, 5.2, -1.5], B = [2.2, 6.2, 3.4], pts = []; for (let k = 0; k < 6; k++) { const t = 0.15 + k * 0.13, c = lerp(A, B, t), r = mix(1.65, 1.38, t) * 0.93; pts.push(Sp(c[0] + (k % 2 ? 0.18 : -0.18), c[1] + r, c[2])); } tube(pts, pts.map(() => 0.06 * S), 3, [0.24, 0.2, 0.24], PLAIN, false); }
-  rockM(Sp(3.5, 6.0, 3.4), [0.5 * S, 0.4 * S, 0.5 * S], FR, OLD); // lasca no joelho
-  const fis = (A, B, r0, r1, n, jit) => { const pts = []; for (let k = 0; k <= 5; k++) { const t = mix(0.12, 0.88, k / 5); pts.push(add(add(lerp(A, B, t), scl(n, mix(r0, r1, t) * 0.9 * S)), scl(jit, k % 2 ? S : -S))); } tube(pts, pts.map(() => 0.07 * S), 3, [0.22, 0.18, 0.22], PLAIN, false); };
-  for (const sx of [-1, 1]) {
-    fis(Sp(sx * 4.5, 9.8, 1.8), Sp(sx * 1.8, 9.6, 4.4), 0.95, 0.8, norm([sx * 0.69, 0, 0.72]), [0, 0.12, 0]);
-    rockM(Sp(sx * 3.9, 15.4, 0.2), [0.5 * S, 0.35 * S, 0.45 * S], FR, OLD);
+  out.push(P[P.length - 1]); return out;
+};
+// superfície lisa de seção oval ao longo de uma curva; [a0, a1] < volta inteira faz só um lado, fechado pela face plana da quebra (corte)
+function loftW(P, RX, RZ, col, mat, lados = 24, ref = [1, 0, 0], a0 = 0, a1 = TAU, corte = null) {
+  const pts = curvaCR(P), n = pts.length, it = (R) => Array.from({ length: n }, (_, i) => { const u = (i / (n - 1)) * (R.length - 1), a = Math.min(Math.floor(u), R.length - 2), f = u - a; return mix(R[a], R[a + 1], f * f * (3 - 2 * f)); });
+  const rx = it(RX), rz = it(RZ), base = V.length / 10, fr = [];
+  for (let k = 0; k < n; k++) {
+    const t = norm(sub(pts[Math.min(k + 1, n - 1)], pts[Math.max(k - 1, 0)])), N = norm(sub(ref, scl(t, dot(ref, t)))), B = cross(t, N); fr.push([N, B]);
+    for (let s = 0; s <= lados; s++) { const a = a0 + ((a1 - a0) * s) / lados, c = Math.cos(a), sn = Math.sin(a); vert(add(pts[k], add(scl(N, c * rx[k]), scl(B, sn * rz[k]))), norm(add(scl(N, c / rx[k]), scl(B, sn / rz[k]))), col, mat); }
   }
-  fis(Sp(2.2, 6.2, 3.4), Sp(2.2, 0.9, 3.6), 1.38, 0.95, [0, 0, 1], [0.15, 0, 0]);
-  fis(Sp(-1.8, 5.2, -1.5), Sp(-2.6, 1.1, 2.6), 1.65, 1.3, norm([-0.6, 0.3, 0.75]), [0, 0.12, 0]);
-  const am = Sp(0, 10.2, 4.9);
-  blob(am, [1.9 * S, 1.9 * S, 1.9 * S], ICO2, [0.86, 0.82, 0.76], OLD);
-  for (const n of [[0, 1, 0.2], [1, 0.3, 0.4], [-0.6, 0.4, 1]]) ring(am, n, 1.9 * S + 0.03, 0.1, [1, 0.9, 0.62], EMIT, 32, 4);
-  glow(am, 12, [1, 0.88, 0.6], 0.35);
-  cyl(Sp(0, 15.1, -0.35), Sp(0, 16.2, -0.2), 1.2 * S, 12, oc, OLD); // toco do pescoço
-  for (let j = 0; j < 6; j++) { const a = (j / 6) * TAU; rockM(Sp(Math.cos(a) * 0.75, 16.3 + Math.sin(a * 2 + 1) * 0.3, -0.2 + Math.sin(a) * 0.75), [0.55 * S, rnd(0.3, 0.6) * S, 0.5 * S], FR, OLD); } // borda partida, irregular
-  for (let j = 0; j < 6; j++) rockM(Sp(rnd(-0.8, 1.2), rnd(17.6, 20), rnd(-0.6, 0.8)), [rnd(0.22, 0.42) * S, rnd(0.18, 0.32) * S, rnd(0.22, 0.38) * S], oc, OLD + ph());
-  const hm = ph(), hr = rotXZ(0.2, -0.17), hc = Sp(0.7, 23.2, 0.3), hp = (x, y, z) => add(hc, hr([x * S, y * S, z * S])), HM = OLD + hm, lid = scl(oc, 0.82);
-  blob(hp(0, 0.55, -0.1), [1.85 * S, 1.6 * S, 1.95 * S], ICO2, oc, HM, 0, 0, hr); // crânio
-  rbox(hp(0, 1.75, -0.25), 1.45 * S, 0.35 * S, 1.6 * S, hr, oc, HM); // topo achatado
-  blob(hp(0, 0.9, -0.75), [1.95 * S, 1.6 * S, 1.6 * S], ICO2, OLDD, HM, 0.06, 9, hr); // cabelo preso
-  rbox(hp(0, -0.75, 0.45), 1.35 * S, 0.75 * S, 1.3 * S, hr, oc, HM); // maxilar
-  rbox(hp(0, -1.25, 1.2), 0.7 * S, 0.45 * S, 0.55 * S, hr, oc, HM); // queixo
-  rbox(hp(0, -0.1, 1.95), 0.2 * S, 0.62 * S, 0.34 * S, hr, oc, HM); // nariz reto
-  for (const sx of [-1, 1]) blob(hp(sx * 0.62, 0.32, 1.66), [0.42 * S, 0.07 * S, 0.12 * S], ICO1, lid, HM, 0, 0, hr); // olhos fechados
-  blob(hp(0, -0.85, 1.55), [0.38 * S, 0.06 * S, 0.1 * S], ICO1, lid, HM, 0, 0, hr); // boca
-  rbox(hp(0, -1.62, 0.15), 1.25 * S, 0.12 * S, 1.2 * S, comp(hr, rotXZ(0.22, 0.1)), FR, HM); // face de quebra, plana
-  for (let j = 0; j < 4; j++) { const a = (j / 4) * TAU + 0.4; rockM(hp(Math.cos(a) * 0.9, -1.75, 0.15 + Math.sin(a) * 0.9), [0.35 * S, 0.22 * S, 0.32 * S], FR, HM); }
+  for (let k = 0; k < n - 1; k++) for (let s = 0; s < lados; s++) { const a = base + k * (lados + 1) + s, b = a + lados + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
+  for (const k of [0, n - 1]) { const c0 = vert(pts[k], norm(sub(pts[k], pts[k ? k - 1 : 1])), col, mat); for (let s = 0; s < lados; s++) I.push(c0, base + k * (lados + 1) + s, base + k * (lados + 1) + s + 1); }
+  if (corte) {
+    const am = (a0 + a1) / 2, c1 = V.length / 10;
+    for (let k = 0; k < n; k++) { const [N, B] = fr[k], nf = scl(norm(add(scl(N, Math.cos(am)), scl(B, Math.sin(am)))), -1); for (const a of [a0, a1]) vert(add(pts[k], add(scl(N, Math.cos(a) * rx[k]), scl(B, Math.sin(a) * rz[k]))), nf, corte, mat); }
+    for (let k = 0; k < n - 1; k++) { const a = c1 + k * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  }
 }
+// pano em dobras: folha com espessura em volta de um eixo. linhas = [y, cz, rx, rz, meia abertura, altura da dobra]; ângulo 0 = costas
+function panoD(mapa, mat, linhas, dobras, col, onda = 0.3, esp = 0.14, M = 22, C = 6) {
+  const ln = (u) => { const t = Math.min(u, 0.9999) * (linhas.length - 1), k = Math.floor(t), f = t - k, q = (o) => linhas[Math.max(0, Math.min(linhas.length - 1, k + o))]; return linhas[0].map((_, i) => { const a = q(-1)[i], b = q(0)[i], c = q(1)[i], d = q(2)[i]; return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a))); }); };
+  const at = (u, v, j, off) => { const [y, cz, rx, rz, ab, h] = ln(u), w = (j + v) / dobras, a = (w * 2 - 1) * ab + 0.05 * u * Math.sin(w * 17), r = h * (0.75 + 0.25 * Math.sin(j * 2.4)) * Math.sin(Math.PI * v) - off; return mapa(Math.sin(a) * (rx + r), y - onda * u * u * Math.sin(w * 11 + 1), cz - Math.cos(a) * (rz + r)); };
+  for (const [off, sg] of [[0, 1], [esp, -1]]) for (let j = 0; j < dobras; j++) {
+    const b = V.length / 10;
+    for (let k = 0; k <= M; k++) for (let c = 0; c <= C; c++) { const u = k / M, v = c / C, e = 0.02, du = sub(at(Math.min(1, u + e), v, j, off), at(Math.max(0, u - e), v, j, off)), dv = sub(at(u, Math.min(1, v + e), j, off), at(u, Math.max(0, v - e), j, off)); vert(at(u, v, j, off), scl(norm(cross(dv, du)), sg), col, mat); }
+    for (let k = 0; k < M; k++) for (let c = 0; c < C; c++) { const a = b + k * (C + 1) + c, d = a + C + 1; I.push(a, d, a + 1, a + 1, d, d + 1); }
+  }
+  const fita = (P, Q, n) => { const b = V.length / 10; P.forEach((p, i) => { vert(p, n, col, mat); vert(Q[i], n, col, mat); }); for (let i = 0; i < P.length - 1; i++) { const a = b + i * 2; I.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } };
+  const bar = (u, off) => Array.from({ length: dobras * C + 1 }, (_, i) => { const j = Math.min(dobras - 1, Math.floor(i / C)); return at(u, i / C - j, j, off); }), lad = (j, v, off) => Array.from({ length: M + 1 }, (_, k) => at(k / M, v, j, off));
+  fita(bar(1, 0), bar(1, esp), [0, -1, 0]); fita(bar(0, 0), bar(0, esp), UP);
+  if (linhas[0][4] < 3.1) { fita(lad(0, 0, 0), lad(0, 0, esp), [0, 0, 1]); fita(lad(dobras - 1, 1, 0), lad(dobras - 1, 1, esp), [0, 0, 1]); }
+  return { bar, lad };
+}
+{
+  const S = 3.5, O = [0, 20.2, -14.5], Sp = (x, y, z) => add(O, [x * S, (y + 0.9) * S, z * S]), oc = OLDC, FR = [0.88, 0.84, 0.76], DK = [0.22, 0.18, 0.22], PANO = scl(OLDC, 0.94);
+  boxA([0, 19.6, -13], 17, 0.6, 15, OLDD, OLD);
+  const cr = curvaCR;
+  const raios = (n, Rr) => Array.from({ length: n }, (_, i) => { const u = (i / (n - 1)) * (Rr.length - 1), a = Math.min(Math.floor(u), Rr.length - 2), f = u - a; return mix(Rr[a], Rr[a + 1], f * f * (3 - 2 * f)) * S; });
+  const membro = (P, Rr, col = oc, lados = 16, mat = OLD) => { const pts = cr(P.map((p) => Sp(...p))); tube(pts, raios(pts.length, Rr), lados, col, mat); return pts; };
+  const loft = (P, RX, RZ, col = PANO, lados = 24, ref = [1, 0, 0]) => loftW(P.map((p) => Sp(...p)), RX.map((v) => v * S), RZ.map((v) => v * S), col, OLD, lados, ref); // tronco, mangas
+  const bola = (p, s, col = oc, amp = 0, seed = 0) => blob(Sp(...p), s.map((v) => v * S), ICO3, col, OLD, amp, seed);
+  // pedestal de rocha, baixo e arredondado
+  lathe(Sp(0, -0.9, 0), [[0.01, 0, 0, 0, OLDD], [5.9 * S, 0.02 * S, 0.03, 0.05, OLDD], [6.1 * S, 0.55 * S, 0.04, 0.1, OLDD], [5.6 * S, 0.9 * S, 0.02, 0, oc], [0.01, 0.92 * S, 0, 0, oc]], 40, 3.3, ID, OLD);
+  // pernas (a direita aparece pelo manto, joelho erguido)
+  membro([[1.5, 5.2, -1.2], [1.8, 6.1, 1.4], [1.9, 6.15, 3.3]], [1.6, 1.4, 1.12], PANO);
+  membro([[1.9, 6.15, 3.4], [1.95, 3.6, 3.7], [1.9, 1.0, 3.5]], [1.0, 0.85, 0.6]);
+  bola([1.9, 6.0, 3.5], [1.02, 0.98, 1.02]); // joelho
+  membro([[1.9, 1.4, 3.5], [1.9, 0.72, 3.65], [1.9, 0.48, 4.3], [1.9, 0.3, 4.95]], [0.6, 0.62, 0.46, 0.3]); // tornozelo e peito do pé
+  bola([1.9, 0.28, 3.5], [0.5, 0.36, 0.55]); bola([1.9, 0.24, 4.75], [0.68, 0.26, 0.5]); // calcanhar e planta
+  for (let j = 0; j < 5; j++) bola([1.36 + j * 0.27, 0.2, 5.28 - j * j * 0.025], [j ? 0.13 : 0.19, j ? 0.14 : 0.18, 0.26]); // dedos, o maior para dentro
+  membro([[-1.5, 5.4, -1.0], [-1.75, 3.2, -1.7], [-1.9, 1.15, -2.3]], [1.55, 1.35, 1.1], PANO); // coxa esquerda descendo para trás, até o joelho no chão
+  bola([-1.9, 0.95, -2.4], [1.05, 0.92, 1.05], PANO); // o joelho apoiado
+  membro([[-1.9, 0.85, -2.6], [-2.0, 0.75, -3.9], [-2.05, 0.7, -4.8]], [0.95, 0.75, 0.42]); // canela deitada para trás
+  bola([-2.05, 0.62, -5.0], [0.55, 0.62, 0.5]); // o calcanhar
+  for (let j = 0; j < 4; j++) bola([-2.4 + j * 0.23, 0.15, -5.2], [0.15, 0.15, 0.26]); // dedos dobrados no chão
+  // saiote: pano curto em dobras em volta do quadril, mais comprido atrás; deixa as pernas à mostra
+  panoD(Sp, OLD, [[6.4, -0.9, 2.0, 1.75, Math.PI, 0.05], [5.6, -0.9, 2.45, 2.2, Math.PI, 0.12], [4.5, -0.9, 2.7, 2.5, Math.PI, 0.2], [3.5, -0.95, 2.95, 2.75, Math.PI, 0.28]], 18, PANO, 0.4);
+  ring(Sp(0, 6.3, -0.9), UP, 2.15 * S, 0.17 * S, OLDD, OLD, 40, 8); // faixa na cintura
+  membro([[0.7, 6.2, 1.6], [0.95, 4.8, 1.95], [0.85, 3.4, 2.1]], [0.32, 0.26, 0.18], OLDD, 8); // ponta da faixa
+  // tronco esguio, de cintura marcada, inclinado para a frente; o manto cai pelas costas em pregas até o chão
+  loft([[0, 6.0, -0.9], [0, 7.2, -0.85], [0, 8.4, -0.75], [0, 9.6, -0.6], [0, 10.6, -0.5], [0, 11.5, -0.5], [0, 12.2, -0.5], [0, 12.8, -0.5], [0, 13.1, -0.5]],
+    [1.9, 1.65, 1.8, 2.0, 2.1, 2.15, 2.0, 1.35, 0.85], [1.45, 1.3, 1.4, 1.7, 1.72, 1.45, 1.15, 0.9, 0.75], PANO, 32); // tronco
+  membro([[-1.7, 12.75, -0.7], [-1.75, 12.2, 0.2], [-1.0, 10.9, 1.0], [0.5, 9.3, 1.05], [1.4, 7.6, 0.05], [1.75, 6.5, -0.5]], [0.3, 0.34, 0.38, 0.42, 0.4, 0.34], scl(OLDC, 0.88), 12); // o pano que cruza o peito
+  // o manto: uma folha só, que nasce na gola, assenta nos ombros e abre em dobras até acima da canela
+  const manto = panoD(Sp, OLD, [[13.05, -0.5, 1.0, 0.9, 1.75, 0.02], [12.65, -0.5, 1.75, 1.25, 1.9, 0.04], [11.9, -0.45, 2.6, 1.55, 1.95, 0.08], [10.4, -0.5, 3.15, 1.95, 1.75, 0.16], [8.2, -0.8, 3.15, 2.0, 1.6, 0.26], [5.6, -1.0, 3.4, 2.6, 1.55, 0.36], [2.5, -1.4, 4.0, 3.5, 1.5, 0.5]], 13, PANO, 0.45);
+  tube(manto.bar(0.02, 0.07), Array(13 * 6 + 1).fill(0.17 * S), 8, scl(OLDC, 0.88), OLD); // a bainha da gola
+  // braços finos com mangas que se abrem no cotovelo; as mãos em concha sob o Âmago
+  const A = [0, 10.9, 5.0], AR = 1.75;
+  for (const sx of [-1, 1]) {
+    loft([[sx * 1.95, 11.3, -0.45], [sx * 2.6, 10.5, 0.0], [sx * 2.95, 9.4, 0.9], [sx * 2.85, 8.6, 1.8], [sx * 2.65, 8.2, 2.35]], [0.48, 0.5, 0.52, 0.55, 0.55], [0.48, 0.52, 0.58, 0.7, 0.78], PANO, 22, [0, 1, 0]); // manga justa, que só se abre um pouco sob o antebraço
+    membro([[sx * 2.85, 9.0, 1.6], [sx * 2.3, 9.2, 2.9], [sx * 1.6, 9.35, 4.2], [sx * 1.15, 9.3, 4.75]], [0.42, 0.38, 0.3, 0.26]); // antebraço que afina no pulso e entra na palma
+    blob(Sp(sx * 0.95, 9.25, 4.95), [0.75 * S, 0.32 * S, 0.9 * S], ICO3, oc, OLD, 0, 0, rotXZ(0, -sx * 0.35)); // palma
+    for (let j = 0; j < 4; j++) { // dedos subindo pela esfera
+      const ph0 = sx * (0.42 + 0.3 * j), P = [];
+      for (let k = 0; k < 4; k++) { const th = -1.15 + k * 0.15, rr = AR + 0.26; P.push([A[0] + Math.sin(ph0) * Math.cos(th) * rr, A[1] + Math.sin(th) * rr, A[2] + Math.cos(ph0) * Math.cos(th) * rr]); }
+      membro(P, [0.2, 0.19, 0.17, 0.15], oc, 10);
+      bola(P[3], [0.15, 0.15, 0.15]);
+    }
+    const T = [[sx * 1.2, 9.6, 5.9], [sx * 0.85, 10.1, 6.55], [sx * 0.45, 10.4, 6.75]]; // polegar
+    membro(T, [0.22, 0.19, 0.16], oc, 10); bola(T[2], [0.16, 0.16, 0.16]);
+  }
+  const am = Sp(...A);
+  blob(am, [AR * S, AR * S, AR * S], ICO3, [0.86, 0.82, 0.76], OLD);
+  for (const n of [[0, 1, 0.2], [1, 0.3, 0.4], [-0.6, 0.4, 1]]) ring(am, n, AR * S + 0.03, 0.1, [1, 0.9, 0.62], EMIT, 40, 4);
+  glow(am, 12, [1, 0.88, 0.6], 0.35);
+  { const P = [[1.4, 6.95, 1.0], [1.75, 6.75, 1.9], [1.5, 6.8, 2.7], [1.85, 6.65, 3.5]]; tube(cr(P.map((p) => Sp(...p))), cr(P).map(() => 0.06 * S), 3, DK, PLAIN, false); } // rachadura na coxa
+  // pescoço partido: toco fino com a face da quebra irregular
+  membro([[0, 12.6, -0.45], [0, 13.5, -0.4], [0, 14.2, -0.35]], [0.95, 0.8, 0.76]);
+  blob(Sp(0, 14.25, -0.35), [0.78 * S, 0.14 * S, 0.78 * S], ICO3, FR, OLD, 0.35, 7, rotXZ(0.15, 0.1));
+  for (let j = 0; j < 7; j++) { const a = (j / 7) * TAU; rockM(Sp(Math.cos(a) * 0.7, 14.25 + Math.sin(a * 2 + 1) * 0.12, -0.35 + Math.sin(a) * 0.7), [0.22 * S, rnd(0.12, 0.22) * S, 0.2 * S], FR, OLD); }
+  for (let j = 0; j < 6; j++) rockM(Sp(rnd(-0.8, 1.2), rnd(15.6, 18.6), rnd(-0.6, 0.8)), [rnd(0.16, 0.3) * S, rnd(0.12, 0.24) * S, rnd(0.16, 0.28) * S], oc, OLD + ph());
+  // a cabeça, flutuando: rosto sereno e delicado, olhos fechados, lábios entreabertos, cabelo liso preso num coque alto
+  const hm = ph(), hr = rotXZ(0.22, -0.15), hc = Sp(0.7, 20.8, 0.3), hp = (x, y, z) => add(hc, hr([x * S, y * S, z * S])), HM = OLD + hm, lid = scl(oc, 0.86), sombra = scl(oc, 0.78);
+  const CAB = scl(OLDC, 0.86), cab = (p, s, col = oc, amp = 0, seed = 0) => blob(hp(...p), s.map((v) => v * S), ICO3, col, HM, amp, seed, hr);
+  const fio = (P, Rr, col = oc, lados = 10) => { const pts = cr(P.map((p) => hp(...p))); tube(pts, raios(pts.length, Rr), lados, col, HM); };
+  cab([0, 0, 0], [1.22, 1.45, 1.4]); // cabeça: um só oval, de rosto estreito
+  cab([0, -0.95, 0.5], [0.68, 0.5, 0.62]); // queixo
+  for (const sx of [-1, 1]) cab([sx * 0.45, 0.15, 1.25], [0.27, 0.08, 0.1], lid); // pálpebras fechadas
+  fio([[0, 0.2, 1.4], [0, -0.1, 1.54], [0, -0.3, 1.6], [0, -0.38, 1.5]], [0.08, 0.1, 0.12, 0.09]); // nariz
+  cab([0, -0.78, 1.24], [0.25, 0.09, 0.1], lid); // lábio de baixo
+  cab([0, -0.67, 1.31], [0.14, 0.03, 0.04], DK); // a boca entreaberta: ainda sopra
+  cab([0, 0.15, -0.3], [1.36, 1.5, 1.45], CAB, 0.02, 9); // o véu: cobre a cabeça
+  fio([[-1.2, -1.5, 0.2], [-1.32, -0.3, 0.75], [-1.0, 0.85, 0.95], [0, 1.35, 1.0], [1.0, 0.85, 0.95], [1.32, -0.3, 0.75], [1.2, -1.5, 0.2]], [0.17, 0.18, 0.18, 0.18, 0.18, 0.18, 0.17], CAB, 10); // a bainha que emoldura o rosto
+  panoD(hp, HM, [[1.0, -0.3, 1.05, 1.05, 1.75, 0.02], [0.2, -0.3, 1.4, 1.48, 1.75, 0.03], [-0.8, -0.3, 1.42, 1.45, 1.8, 0.07], [-2.3, -0.35, 1.6, 1.6, 1.7, 0.18]], 9, CAB, 0.2, 0.1, 14); // e cai em dobras pela nuca e pelos lados
+  fio([[0, -1.3, -0.1], [0, -1.75, -0.15], [0, -2.05, -0.2]], [0.8, 0.78, 0.76]); // o que sobrou do pescoço
+  blob(hp(0, -2.1, -0.2), [0.78 * S, 0.14 * S, 0.78 * S], ICO3, FR, HM, 0.35, 3, comp(hr, rotXZ(0.2, 0.1))); // face da quebra
+  for (let j = 0; j < 5; j++) { const a = (j / 5) * TAU + 0.4; rockM(hp(Math.cos(a) * 0.7, -2.12, -0.2 + Math.sin(a) * 0.7), [0.2 * S, 0.14 * S, 0.18 * S], FR, HM); }
+}
+rsync(1833); // a estátua nova não muda o sorteio do resto
 // colunata partida em volta da praça
 for (let k = 0; k < 14; k++) {
   const a = (k / 14) * TAU + 0.11;
@@ -863,10 +933,10 @@ for (let j = 0, tries = 0; j < 8 && tries < 400; tries++) {
   for (let s = 0; s < 3; s++) stack([x + rnd(-4, 4), 0, z + rnd(-4, 4)], 2 + ((R() * 5) | 0), R() * TAU);
   j++;
 }
-for (const [x, y, z] of [[-26, 30, -18], [24, 38, -26], [-30, 44, 14]]) {
+for (const [x, y, z] of [[-48, 30, -22], [46, 40, -36], [-44, 44, 22]]) { // longe o bastante para não cruzar a estátua
   const m = ph(), o = [x, y, z], rot = rotXZ(rnd(-0.6, 0.6), rnd(-0.8, 0.8), R() * TAU);
   bookcase(o, rot, 4, 7.5, 1.3, 5, m, false, 0.25);
-  for (let s = 0; s < 6; s++) fbook(add(o, [rnd(-6, 6), rnd(-4, 8), rnd(-6, 6)]), rnd(1.2, 1.8), rrot(), pick(BOOKF), ph());
+  for (let s = 0; s < 6; s++) { const v = V.length, i = I.length, o2 = OB.length; fbook(add(o, [rnd(-6, 6), rnd(-4, 8), rnd(-6, 6)]), rnd(1.2, 1.8), rrot(), pick(BOOKF), ph()); V.length = v; I.length = i; OB.length = o2; } // sem livros soltos aqui: cruzavam a estátua
 }
 
 // ---------------- as seis alas ----------------
@@ -1010,18 +1080,45 @@ function alaCoesao(W) { // a estátua explodida, parada no instante da ruptura; 
   const X = (x, y, z) => add(c0, scl(sub(F.P(x * K, y * K, z * K), c0), ex)), A = (x, y, z) => F.P(x * K, y * K, z * K);
   const piece = (x, y, z, s, col = OLDC, mais) => { // cada pedaço é uma peça: volta ao lugar quando a estátua se refaz
     let ra = 0, rb = 0;
-    const k = obj(X(x, y, z), () => { const m = ph(); ra = rnd(-0.45, 0.45); rb = rnd(-0.45, 0.45); const r = comp(yr, rotXZ(ra, rb)); blob(X(x, y, z), scl(s, K), ICO2, col, OLD + m, 0.06, x + y, r); mais?.(m, r); });
+    const k = obj(X(x, y, z), () => { const m = ph(); ra = rnd(-0.45, 0.45); rb = rnd(-0.45, 0.45); const r = comp(yr, rotXZ(ra, rb)); if (s) blob(X(x, y, z), scl(s, K), ICO3, col, OLD + m, 0.02, x + y, r); mais?.(m, r, (v) => add(X(x, y, z), r(scl(v, K)))); });
     D.partes.push({ k, d: sub(A(x, y, z), X(x, y, z)), p: X(x, y, z), C: mul4(mR(yr([1, 0, 0]), -ra), mR(yr([0, 0, 1]), -rb)) }); return k;
   };
-  const seg = (a, b, r0, r1) => { const k = obj(lerp(X(...a), X(...b), 0.5), () => tube([X(...a), X(...b)], [r0 * K, r1 * K], 9, OLDC, OLD + ph(), true)); D.partes.push({ k, d: sub(lerp(A(...a), A(...b), 0.5), lerp(X(...a), X(...b), 0.5)) }); };
-  piece(0, 18.4, 0, [1.3, 1.6, 1.4], OLDC, (hm, hr) => rbox(add(X(0, 18.4, 0), hr([0, -0.1, 1.35 * K])), 0.2 * K, 0.45 * K, 0.3 * K, hr, OLDC, OLD + hm)); // cabeça
-  piece(0, 16.6, 0, [0.7, 0.6, 0.7]);
-  piece(-1.5, 13.6, 0, [1.3, 2.6, 1.3]); piece(1.5, 13.6, 0, [1.3, 2.6, 1.3]); // tronco rachado ao meio
-  piece(0, 9.2, 0, [2.3, 2.2, 1.7]);
-  piece(0, 6.2, 0, [2.6, 2.1, 2.2]); // saia do manto (assenta na barra presa ao pedestal)
-  for (const sx of [-1, 1]) piece(sx * 2.9, 15.9, 0, [1.05, 0.9, 1]);
-  seg([-3.2, 15.2, 0], [-3.5, 12.5, 0.4], 0.75, 0.62); seg([-3.5, 12.5, 0.4], [-3.0, 9.9, 1.6], 0.6, 0.5); piece(-2.9, 9.3, 2.0, [0.7, 0.5, 0.9]); // braço que pende
-  seg([3.4, 15.6, 0.3], [4.8, 15.2, 2.4], 0.75, 0.62); seg([4.8, 15.2, 2.4], [6.2, 14.9, 4.5], 0.62, 0.5); piece(6.5, 14.8, 5.2, [0.65, 0.5, 0.95]); // braço estendido para a frente
+  const seg = (a, b, r0, r1, manga) => { const k = obj(lerp(X(...a), X(...b), 0.5), () => { const m = OLD + ph(), mm = lerp(X(...a), X(...b), 0.5), md = scl(sub(A(...b), A(...a)), 0.5), pa = sub(mm, md), pb = add(mm, md); /* no tamanho real: montado, um pedaço encosta no outro */ tube([pa, lerp(pa, pb, 0.5), pb], [r0 * K, (r0 + r1) * 0.48 * K, r1 * K], 16, OLDC, m); blob(pa, [r0 * K, r0 * K, r0 * K], ICO2, OLDC, m); blob(pb, [r1 * K, r1 * K, r1 * K], ICO2, OLDC, m); }); D.partes.push({ k, d: sub(lerp(A(...a), A(...b), 0.5), lerp(X(...a), X(...b), 0.5)) }); };
+  const FRC = [0.88, 0.84, 0.76], LID = scl(OLDC, 0.8), DKC = [0.22, 0.18, 0.22];
+  const mao = (L, d, lado, M) => { // palma e dedos, em coordenadas da peça: d aponta os dedos, lado abre a mão
+    blob(L([0, 0, 0]), [0.4 * K, 0.4 * K, 0.4 * K], ICO2, OLDC, M);
+    for (let j = 0; j < 4; j++) { const o = (j - 1.5) * 0.32, b0 = add(scl(lado, o), scl(d, 0.45)), pts = [b0, add(b0, scl(d, 0.6)), add(add(b0, scl(d, 1.05)), [0, -0.15, 0])].map(L); tube(pts, [0.2 * K, 0.18 * K, 0.14 * K], 8, OLDC, M); }
+    const t0 = scl(lado, -0.55), tp = [t0, add(t0, add(scl(d, 0.45), scl(lado, -0.25)))].map(L); tube(tp, [0.22 * K, 0.16 * K], 8, OLDC, M);
+  };
+  piece(0, 18.4, 0, [1.12, 1.25, 1.15], OLDC, (hm, hr, L) => { // cabeça: rosto sereno, olhos fechados, cabelo preso num coque
+    const M = OLD + hm, bl = (v, s, c = OLDC) => blob(L(v), scl(s, K), ICO3, c, M, 0, 0, hr);
+    bl([0, -0.2, 0.42], [0.95, 1.15, 0.9]); bl([0, -0.95, 0.62], [0.55, 0.38, 0.5]); // rosto e queixo
+    for (const sx of [-1, 1]) { bl([sx * 0.38, 0.08, 1.12], [0.27, 0.07, 0.1], LID); bl([sx * 1.08, -0.2, 0.05], [0.16, 0.36, 0.26]); }
+    tube([[0, 0.25, 1.2], [0, -0.15, 1.42], [0, -0.32, 1.32]].map(L), [0.09 * K, 0.14 * K, 0.12 * K], 8, OLDC, M); // nariz
+    bl([0, -0.6, 1.16], [0.24, 0.07, 0.09], LID); bl([0, -0.6, 1.2], [0.16, 0.02, 0.04], DKC); // boca
+    bl([0, 0.2, -0.3], [1.3, 1.42, 1.3], scl(OLDC, 0.86)); panoD((x, y, z) => L([x, y, z]), M, [[1.0, -0.3, 1.0, 0.95, 1.75, 0.02], [0.2, -0.3, 1.33, 1.33, 1.75, 0.03], [-0.8, -0.3, 1.35, 1.3, 1.8, 0.07], [-2.4, -0.4, 1.6, 1.5, 1.7, 0.18]], 9, scl(OLDC, 0.86), 0.2, 0.1, 14); // o véu, que cai em dobras até os ombros
+    tube(curvaCR([[-1.05, -1.4, 0.2], [-1.18, -0.3, 0.7], [-0.9, 0.85, 0.9], [0, 1.3, 0.95], [0.9, 0.85, 0.9], [1.18, -0.3, 0.7], [1.05, -1.4, 0.2]].map(L)), Array(37).fill(0.15 * K), 10, scl(OLDC, 0.86), M); // a bainha do véu
+  });
+  piece(0, 16.6, 0, null, OLDC, (m, r, L) => tube([[0, -0.5, 0], [0, 0.5, 0]].map(L), [0.5 * K, 0.45 * K], 16, OLDC, OLD + m)); // pescoço
+  for (const sx of [-1, 1]) piece(sx * 1.5, 13.6, 0, null, OLDC, (m, r, L) => { // tronco rachado ao meio: cada metade é meio tronco liso, fechado pela face da quebra, com metade do manto nas costas
+    const b = (x, y, z) => L([x - sx * 1.5, y - 13.6, z]);
+    loftW([[0, 11.1, 0], [0, 12.2, 0], [0, 13.4, 0.05], [0, 14.5, 0], [0, 15.4, -0.05], [0, 16.0, -0.05], [0, 16.35, -0.05]].map((p) => b(...p)), [1.45, 1.4, 1.75, 2.0, 2.1, 1.8, 0.95].map((v) => v * K), [1.25, 1.2, 1.4, 1.4, 1.2, 1.0, 0.7].map((v) => v * K), scl(OLDC, 0.94), OLD + m, 16, r([1, 0, 0]), sx > 0 ? -Math.PI / 2 : Math.PI / 2, sx > 0 ? Math.PI / 2 : 1.5 * Math.PI, FRC);
+    tube([[-sx * 1.1, 2.0, 0.85], [sx * 0.2, 2.3, 1.05], [sx * 1.2, 2.0, 0.7]].map(L), [0.22 * K, 0.26 * K, 0.22 * K], 10, OLDD, OLD + m); // gola do manto
+  });
+  piece(0, 9.2, 0, null, OLDC, (m, r, L) => { // cintura: o pano afina até a faixa
+    lathe(L([0, -2.0, 0]), [[1.95 * K, 0, 0.02, 0, scl(OLDC, 0.94)], [1.7 * K, 1.8 * K, 0.02, 0, scl(OLDC, 0.94)], [1.6 * K, 3.2 * K, 0.02, 0, scl(OLDC, 0.94)], [1.4 * K, 3.9 * K, 0, 0, scl(OLDC, 0.94)], [0.01, 4.0 * K, 0, 0, scl(OLDC, 0.94)]], 28, 1.3, r, OLD + m);
+    ring(L([0, -0.4, 0]), r(UP), 1.72 * K, 0.17 * K, OLDD, OLD + m, 36, 6);
+    tube([[0.5, -0.4, 1.6], [0.7, -1.4, 1.95], [0.6, -2.4, 2.1]].map(L), [0.2 * K, 0.17 * K, 0.12 * K], 8, OLDD, OLD + m); // ponta da faixa
+  });
+  piece(0, 6.2, 0, null, OLDC, (m, r, L) => { // saia do manto: sino com pregas, assenta na barra presa ao pedestal
+    lathe(L([0, -2.0, 0]), [[2.8 * K, 0, 0.03, 0.02, OLDC], [2.55 * K, 1.4 * K, 0.03, 0, OLDC], [2.15 * K, 3.2 * K, 0.02, 0, OLDC], [1.95 * K, 4.1 * K, 0.01, 0, OLDC], [0.01, 4.2 * K, 0, 0, OLDC]], 28, 2.2, r, OLD + m);
+    for (let j = 0; j < 12; j++) { const a = (j / 12) * TAU + 0.2, c = Math.cos(a), sn = Math.sin(a); tube([[c * 1.95, 2.0, sn * 1.95], [c * 2.3, 0.2, sn * 2.3], [c * 2.75, -1.9, sn * 2.75]].map(L), [0.1 * K, 0.17 * K, 0.22 * K], 8, OLDC, OLD + m); }
+  });
+  for (const sx of [-1, 1]) piece(sx * 2.9, 15.9, 0, null, OLDC, (m, r, L) => blob(L([-sx * 0.55, -0.25, -0.15]), [0.8 * K, 0.5 * K, 0.95 * K], ICO3, scl(OLDC, 0.86), OLD + m, 0.03, sx, comp(r, rotXZ(0, 0, sx * 0.45)))); // o manto sobre os ombros
+  seg([-2.65, 15.1, 0.1], [-3.15, 12.6, 0.45], 0.46, 0.4); seg([-3.15, 12.6, 0.45], [-3.0, 9.9, 1.2], 0.4, 0.34, true); // braço que pende
+  piece(-2.95, 9.4, 1.45, null, OLDC, (m, r, L) => mao(L, norm([0.1, -0.95, 0.25]), [0, 0, 1], OLD + m));
+  seg([3.4, 15.6, 0.3], [4.8, 15.2, 2.4], 0.5, 0.42); seg([4.8, 15.2, 2.4], [6.2, 14.9, 4.5], 0.42, 0.36, true); // braço estendido para a frente
+  piece(6.5, 14.8, 5.2, null, OLDC, (m, r, L) => mao(L, norm([0.5, -0.1, 0.85]), norm([0.85, 0, -0.5]), OLD + m));
   D.halo = obj(c0, () => { for (let j = 0; j < 22; j++) { const d = norm([rnd(-1, 1), rnd(-0.8, 0.8), rnd(-1, 1)]); rockM(add(c0, scl(d, rnd(5, 17))), [rnd(0.25, 0.5), rnd(0.2, 0.4), rnd(0.25, 0.45)], OLDC, OLD + ph()); } });
   D.pedra = obj(c0, () => stoneAt(c0, 3));
   hot('coe.pedra', c0, 1.9, D.pedra, PEDRA(3));
@@ -1109,9 +1206,9 @@ function alaEco(W) { // o arquivo redondo: estantes de livros em branco, o púlp
     hot(`eco.e${i}`, cc, 3.4, 0);
   }
   lathe(F.P(0, 0, 0), [[1.6, 0, 0, 0, OLDC], [1.3, 0.6, 0, 0, OLDC], [0.7, 1.2, 0, 0, OLDC], [0.6, 3.4, 0, 0, OLDC], [1.1, 3.9, 0, 0, OLDC], [0.01, 4, 0, 0, OLDC]], 14, 1, ID, OLD);
-  const lr = comp(rotXZ(0, 0, W.yaw), rotXZ(-0.35, 0));
+  const lr = comp(rotXZ(0, 0, W.yaw), rotXZ(0.45, 0)), deita = (v) => [v[0], v[2], -v[1]]; // o livro aberto deita no tampo, virado para quem chega
   rbox(F.P(0, 4.2, 0), 1.6, 0.18, 1.1, lr, OLDD, OLD);
-  D.livro = obj(F.P(0, 4.5, 0), () => { obook(add(F.P(0, 4.42, 0), lr([0, 0.05, 0])), 1.5, comp(lr, rotXZ(0, Math.PI / 2)), [0.44, 0.26, 0.58], 0, 1.25, [0.8, 0.68, 0.98], EMIT); glow(F.P(0, 5, 0), 6, VERT[5], 0.35); });
+  D.livro = obj(F.P(0, 4.5, 0), () => { obook(add(F.P(0, 4.2, 0), lr([0, 0.23, 0])), 1.75, comp(lr, deita), [0.44, 0.26, 0.58], 0, 1.4, [0.8, 0.68, 0.98], EMIT); glow(F.P(0, 5, 0), 6, VERT[5], 0.35); });
   hot('eco.livro', F.P(0, 4.6, 0), 1.9, 0);
   const sp = F.P(0, 7.4, 0);
   D.pedra = obj(sp, () => stoneAt(sp, 5));
@@ -1124,6 +1221,7 @@ rsync(16892);
 if (OBJS.length > 192) throw new Error('objetos demais: ' + OBJS.length);
 
 // ---------------- fragmentos da biblioteca à deriva ----------------
+const semEst = (p, f) => { const v = V.length, i = I.length, o = OB.length; f(); if (Math.hypot(p[0], p[2] + 14.5) < 80 && p[1] > 20 && p[1] < 105) { V.length = v; I.length = i; OB.length = o; } }; // o sorteio segue igual, mas nada atravessa a estátua
 for (let j = 0, tries = 0; j < 9 && tries < 2000; tries++) {
   const a = R() * TAU, r = rnd(80, 300), y = rnd(-60, 60), Rr = rnd(5, 9), x = Math.sin(a) * r, z = Math.cos(a) * r;
   if (ISLES.some((H) => Math.hypot(H.x - x, (H.y - y) * 1.5, H.z - z) < H.R + Rr + 22) || !free([x, y, z], Rr + 6)) continue;
@@ -1137,21 +1235,21 @@ for (let j = 0, tries = 0; j < 34 && tries < 3000; tries++) { // estantes à der
   const a = R() * TAU, r = rnd(55, 320), p = [Math.sin(a) * r, rnd(-90, 110), Math.cos(a) * r];
   if (!free(p, 9)) continue;
   const m = ph();
-  bookcase(p, rrot(), rnd(3.2, 4.6), rnd(6, 10), 1.3, 4 + ((R() * 3) | 0), m, false, 0.25);
-  for (let s = 0; s < 8; s++) { const q = add(p, [rnd(-6, 6), rnd(-6, 6), rnd(-6, 6)]); if (free(q, 1)) fbook(q, rnd(1.2, 1.9), rrot(), pick(BOOKF), ph()); }
+  semEst(p, () => { bookcase(p, rrot(), rnd(3.2, 4.6), rnd(6, 10), 1.3, 4 + ((R() * 3) | 0), m, false, 0.25);
+  for (let s = 0; s < 8; s++) { const q = add(p, [rnd(-6, 6), rnd(-6, 6), rnd(-6, 6)]); if (free(q, 1)) fbook(q, rnd(1.2, 1.9), rrot(), pick(BOOKF), ph()); } });
   j++;
 }
 for (let j = 0, tries = 0; j < 210 && tries < 20000; tries++) { // livros soltos: menos, maiores e perto das ilhas
   const near = j < 160, a = R() * TAU, r = near ? rnd(30, 150) : rnd(150, 300), p = [Math.sin(a) * r, near ? rnd(-30, 60) : rnd(-80, 100), Math.cos(a) * r];
   if (!free(p, 2)) continue;
   const h = rnd(1.8, 2.8);
-  if (R() < 0.45) obook(p, h, rrot(), pick(BOOKF), ph(), rnd(0.6, 1.3)); else fbook(p, h, rrot(), pick(BOOKF), ph());
+  semEst(p, () => { if (R() < 0.45) obook(p, h, rrot(), pick(BOOKF), ph(), rnd(0.6, 1.3)); else fbook(p, h, rrot(), pick(BOOKF), ph()); });
   j++;
 }
 for (let j = 0, tries = 0; j < 70 && tries < 8000; tries++) {
   const a = R() * TAU, r = rnd(25, 180), p = [Math.sin(a) * r, rnd(-40, 70), Math.cos(a) * r];
   if (!free(p, 1.5)) continue;
-  page(p, rnd(1.0, 1.5), rrot(), ph()); j++;
+  semEst(p, () => page(p, rnd(1.0, 1.5), rrot(), ph())); j++;
 }
 for (let j = 0, tries = 0; j < 100 && tries < 4000; tries++) {
   const a = R() * TAU, r = rnd(60, 360), p = [Math.sin(a) * r, rnd(-140, 110), Math.cos(a) * r], s = rnd(1, 5);
@@ -1805,7 +1903,7 @@ let FOCOS = null;
 function focos() { // cada enigma é a sua ilha inteira (o Ímpeto inclui o pêndulo sobre o abismo; a porta, a ilha central)
   return (FOCOS ??= [...WINGS.map((W, k) => {
     const imp = k === 1, c = imp ? W.F.P(0, 0, -14) : [W.x, W.h, W.z];
-    return { c, r: W.R + (imp ? 14 : 4), d: W.R * (k === 5 ? 1.75 : imp ? 2.5 : 2.1), h: W.R * (k === 5 ? 1.45 : 0.95), alvo: imp ? W.F.P(0, 8, -18) : add(W.top, [0, 1, 0]),
+    return { c, r: W.R + (imp ? 14 : 4), d: W.R * (k === 5 ? 1.75 : imp ? 2.5 : k === 3 ? 2.4 : 2.1), h: W.R * (k === 5 ? 1.45 : 0.95), alvo: imp ? W.F.P(0, 8, -18) : add(W.top, [0, k === 3 ? 9 : 1, 0]),
       yaw: k === 0 ? Math.atan2(W.F.Z[0], W.F.Z[2]) : 0 };
   }), { c: [0, 0, 0], r: CR + 4, d: 66, h: 30, alvo: [0, 18, 0], yaw: 0 }]);
 }
@@ -1858,10 +1956,11 @@ if (CAPTURE) {
   canvas.width = W; canvas.height = H; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
   for (const id of ['hud', 'enig']) if ($(id)) $(id).style.display = 'none';
   await device.queue.onSubmittedWorkDone();
-  const qv = Q.get('vistas'), vistas = qv === 'enigmas' || qv === 'foco' ? VISTAS : PRESETS;
+  const qv = Q.get('vistas'), EST_V = [{ eye: [0, 62, 120], target: [0, 58, -14], fov: 55 }, { eye: [85, 72, 62], target: [0, 58, -14], fov: 55 }, { eye: [120, 55, -20], target: [0, 55, -14], fov: 55 }, { eye: [-70, 40, 60], target: [0, 50, -10], fov: 55 }, { eye: [14, 102, 24], target: [2.5, 98, -13], fov: 50 }, { eye: [0, 52, 30], target: [0, 58, 2], fov: 55 }];
+  const vistas = qv === 'enigmas' || qv === 'foco' ? VISTAS : qv === 'estatua' ? EST_V : PRESETS;
   if (qv === 'foco') render(0); // posiciona as peças antes de medir cada enigma
   if (CAPTURE === 'shots') for (let k = 0; k < vistas.length; k++) { if (qv === 'foco') { FK = k; const { c, r } = focos()[k]; FOC.splice(0, 5, ...c, r, 90); setView(poseFoco(k, yawDe(k) + (+Q.get('giro') || 0))); } else setView(vistas[k]); render(10 + k * 2.5); await post(`shot_${k + 1}.png`, canvas.toDataURL('image/png')); }
-  if (CAPTURE === 'orbit') { const N = +(Q.get('n') || 72); for (let i = 0; i < N; i++) { orbitView(i, N); render(20 + i * 0.3); await post(`orbit_${String(i).padStart(3, '0')}.jpg`, canvas.toDataURL('image/jpeg', 0.9)); } }
+  if (CAPTURE === 'orbit') { const N = +(Q.get('n') || 72); for (let i = 0; i < N; i++) { const t = (i / N) * TAU; Q.get('vistas') === 'estatua' ? setView({ eye: [Math.sin(t) * 105, 66, -14 + Math.cos(t) * 105], target: [0, 56, -14], fov: 55 }) : orbitView(i, N); render(20 + i * 0.3); await post(`orbit_${String(i).padStart(3, '0')}.jpg`, canvas.toDataURL('image/jpeg', 0.9)); } }
   if (CAPTURE === 'bench') {
     setView(PRESETS[0]); render(0); await device.queue.onSubmittedWorkDone();
     const res = [];
