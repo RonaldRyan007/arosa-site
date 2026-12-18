@@ -11,46 +11,40 @@
     text-shadow: 0 1px 3px #000c; pointer-events: none; user-select: none; }
   #hud b { color: #ffe08a; }
   #err { position: fixed; inset: 0; display: none; place-items: center; color: #f3e6d6; text-align: center; padding: 2em; }
-  #enig { position: fixed; right: 14px; top: 14px; width: 290px; color: #f3e6d6; font-size: 13px; line-height: 1.4;
-    background: #120e22d9; border: 1px solid #ffe08a40; border-radius: 10px; padding: 10px 12px; box-shadow: 0 6px 24px #0008; user-select: none; }
-  #enig-topo { display: flex; align-items: center; gap: 8px; }
-  #enig-topo b { color: #ffe08a; font-size: 14px; }
-  #enig-modo { flex: 1; opacity: 0.6; font-size: 11px; }
-  #enig.min > :not(#enig-topo) { display: none; }
-  #enig-folego { margin: 8px 0; padding: 6px 8px; background: #ffffff0d; border-radius: 6px; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
-  #enig-alas { list-style: none; margin: 0; padding: 0; }
-  #enig-alas li { display: flex; align-items: center; gap: 6px; padding: 3px 0; border-top: 1px solid #ffffff10; }
-  #enig-alas li b { font-weight: normal; min-width: 64px; }
-  #enig-alas li span { flex: 1; white-space: nowrap; opacity: 0.75; font-size: 12px; }
-  #enig-alas li.feita span { color: #9fe0a6; opacity: 1; }
-  #enig-alas li.trava { opacity: 0.55; }
-  #enig button { font: inherit; font-size: 12px; color: #f3e6d6; background: #ffffff14; border: 1px solid #ffffff26; border-radius: 5px; padding: 1px 7px; cursor: pointer; }
+  #enig { position: fixed; z-index: 2; right: 14px; top: 14px; display: flex; gap: 18px; align-items: flex-start; user-select: none; }
+  #enig-alas { display: flex; gap: 6px; padding: 8px 10px; background: #120e22b3; border: 1px solid #ffe08a30; border-radius: 12px; box-shadow: 0 6px 24px #0008; }
+  #enig-alas > div { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  #enig button { font: inherit; font-size: 15px; line-height: 1; color: #f3e6d6; background: #ffffff14; border: 1px solid #ffffff26; border-radius: 6px; padding: 4px 6px; min-width: 30px; cursor: pointer; }
   #enig button:hover { background: #ffe08a33; }
-  #enig-ajuda { margin: 8px 0 0; opacity: 0.6; font-size: 11px; }
-  #dica { position: fixed; display: none; max-width: 300px; pointer-events: none; color: #f3e6d6; font-size: 13px; line-height: 1.4;
-    background: #120e22ee; border: 1px solid #ffe08a55; border-radius: 8px; padding: 7px 10px; box-shadow: 0 4px 16px #0009; }
-  #dica b { display: block; color: #ffe08a; font-weight: normal; }
-  #dica .nao { opacity: 0.75; font-style: italic; }
-  #aviso { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); max-width: min(620px, 80vw); color: #f3e6d6; font-size: 14px; line-height: 1.45;
-    background: #120e22ee; border: 1px solid #ffe08a66; border-radius: 10px; padding: 9px 14px; opacity: 0; transition: opacity 0.4s; pointer-events: none; text-align: center; }
-  #aviso.meu { border-color: #ffffff33; font-style: italic; }
-  #visao { position: fixed; inset: 0; display: none; place-items: center; background: #06050dcc; cursor: pointer; }
-  #visao div { max-width: 560px; margin: 2em; padding: 22px 26px; color: #efe3ff; font-size: 17px; line-height: 1.6; background: #1d1433; border: 1px solid #d6b0ff66; border-radius: 12px; box-shadow: 0 0 60px #b48cff33; }
-  #visao small { display: block; margin-top: 14px; opacity: 0.6; font-size: 12px; }
+  #enig .selada { background: #c0503a99; border-color: #ff9a7a; }
+  #enig-folego.vazio { animation: none; background: none !important; border: 2px dashed #ffffff40 !important; color: transparent !important; cursor: default; }
+  #enig .hex { width: 32px; height: 36px; padding: 0; border: 0; border-radius: 0; background: var(--c); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); opacity: 0.28; transition: opacity 0.3s, transform 0.2s; }
+  #enig .hex:hover { background: var(--c); transform: scale(1.12); }
+  #enig .hex.livre { opacity: 1; animation: pulsa 1.6s ease-in-out infinite; }
+  #enig .hex.grupo { opacity: 1; box-shadow: inset 0 0 0 4px #fff8; }
+  #enig .hex.porta { opacity: 1; box-shadow: inset 0 0 0 9px #fff; }
+  #enig .hex.trava { opacity: 0.12; filter: grayscale(1); }
+  #enig .hex[style*="--p"] { opacity: calc(0.28 + 0.72 * var(--p)); }
+  #enig .hex.aqui { transform: scale(1.18); outline: none; }
+  #enig-alas > div:has(.aqui)::after { content: ''; width: 18px; height: 3px; border-radius: 2px; background: #ffe08a; }
+  #enig-folego { width: 46px; height: 46px; border-radius: 50% !important; background: radial-gradient(circle, #fff 0 18%, var(--c) 46%, transparent 72%) !important; border: 1px solid var(--c) !important; animation: pulsa 1.2s ease-in-out infinite; font-size: 16px !important; color: #0008 !important; }
+  @keyframes pulsa { 50% { filter: brightness(1.45); } }
+  #foco { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.7s; background: radial-gradient(ellipse at center, transparent 50%, #06050dd9 100%); }
+  #foco.on { opacity: 1; }
+  #foco-x { position: absolute; left: 16px; top: 16px; width: 40px; height: 40px; font-size: 18px; color: #f3e6d6; background: #120e22d9; border: 1px solid #ffe08a55; border-radius: 50%; cursor: pointer; pointer-events: auto; }
+  #foco-x:hover { background: #ffe08a33; }
+  #foco:not(.on) #foco-x { pointer-events: none; }
+  body:has(#foco.on) #hud { display: none; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><b>A Biblioteca Partida</b> · arraste: girar · roda: zoom · WASD/QE: mover · 1–6: câmeras · T: tour · H: ocultar · clique nos pontos que brilham<br><span id="fps"></span></div>
+<div id="hud"><b>A Biblioteca Partida</b> · arraste: girar · roda: zoom · WASD/QE: mover · 1–6: câmeras · T: tour · H: ocultar<br><span id="fps"></span></div>
 <div id="enig">
-  <div id="enig-topo"><b>As seis pedras</b><span id="enig-modo"></span><button id="enig-min" title="Recolher">–</button></div>
-  <div id="enig-folego"></div>
-  <ol id="enig-alas"></ol>
-  <p id="enig-ajuda">Sem nada no Âmago, clicar num objeto sorve dele. Segurando, clicar sopra nele.</p>
+  <button id="enig-folego" aria-label="Soltar o fôlego"></button>
+  <div id="enig-alas"></div>
 </div>
-<div id="dica"></div>
-<div id="aviso"></div>
-<div id="visao"><div><span id="visao-txt"></span><small>O Eco do livro do púlpito · clique para fechar</small></div></div>
+<div id="foco"><button id="foco-x" aria-label="Voltar ao mapa">✕</button></div>
 <div id="err"></div>
 <script type="module" src="main.js"></script>
 </body>

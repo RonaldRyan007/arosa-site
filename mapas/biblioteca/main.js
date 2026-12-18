@@ -1206,7 +1206,7 @@ function poser(S, t) {
   const sumir = (k, key, v, rate = 2) => { OBJS[k].vis = on(key, v, rate); };
   const tom = (k, mul, add = 0) => { OBJS[k].k = [mul[0], mul[1], mul[2], add]; };
   { // Peso: a balança pende para o lado mais pesado (iguais: nivelada)
-    const D = DY.peso, w = S.peso, F = D.F, dif = w.L - (1 + w.r), th = sm('peso.th', 0.24 * Math.sign(dif), 0.9), Rb = about(D.PV, mR(F.Z, th));
+    const D = DY.peso, w = S.peso, F = D.F, dif = w.L - (1 + w.r), th = sm('peso.th', 0.32 * Math.sign(dif), 0.9), Rb = about(D.PV, mR(F.Z, th));
     OBJS[D.trave].M = Rb;
     D.prato.forEach((k, i) => { OBJS[k].M = mT(sub(xf(Rb, D.e0[i]), D.e0[i])); });
     D.ing.forEach((k, i) => sumir(k, `peso.i${i}`, i < w.L && dif >= 0, 1.5)); // virou: o prato alto fica vazio // o Peso sorvido some do lingote (vira anel no outro prato)
@@ -1278,6 +1278,7 @@ function poser(S, t) {
 }
 
 const WORLD_COUNT = I.length;
+const FOC = [0, 0, 0, 0, 0]; // tela de um enigma: cilindro que fica visível (centro, raio, meia-altura); raio 0 = mapa inteiro
 
 // ---------------- WebGPU ----------------
 if (!navigator.gpu) fail('WebGPU não está disponível neste navegador.');
@@ -1290,7 +1291,7 @@ const FMT = navigator.gpu.getPreferredCanvasFormat();
 ctx.configure({ device, format: FMT, alphaMode: 'opaque' });
 
 const COMMON = /* wgsl */ `
-struct U { vp: mat4x4f, ivp: mat4x4f, lvp: mat4x4f, view: mat4x4f, cam: vec4f, sun: vec4f, scr: vec4f, prm: vec4f };
+struct U { vp: mat4x4f, ivp: mat4x4f, lvp: mat4x4f, view: mat4x4f, cam: vec4f, sun: vec4f, scr: vec4f, prm: vec4f, foc: vec4f };
 @group(0) @binding(0) var<uniform> u: U;
 fn hash2(p: vec2f) -> f32 { return fract(sin(dot(p, vec2f(127.1, 311.7))) * 43758.5453); }
 fn vnoise(p: vec2f) -> f32 {
@@ -1357,6 +1358,7 @@ fn mossAmt(mv: f32, N: vec3f, fw: f32) -> f32 { return smoothstep(0.86 - fw, 0.8
 fn mossCol(wp: vec3f) -> vec3f { return select(vec3f(0.3, 0.5, 0.33), vec3f(0.38, 0.58, 0.36), vnoise(wp.xz * 0.9 + wp.y) > 0.5); }
 struct FO { @location(0) c: vec4f, @location(1) n: vec4f };
 @fragment fn fs(i: VO) -> FO {
+  if (u.foc.w > 0.0) { let q = i.wp - u.foc.xyz; if (length(q.xz) > u.foc.w - 4.0 * hash3(floor(i.wp * 0.4)) || abs(q.y) > u.prm.z) { discard; } } // fora da ilha do enigma: some, em blocos
   let id = floor(i.m + 0.001); let V = normalize(u.cam.xyz - i.wp);
   var N = normalize(i.n);
   if (id == 1.0 && dot(N, V) < 0.0) { N = -N; }
@@ -1539,7 +1541,8 @@ fn upV() -> vec3f { return vec3f(u.view[0][1], u.view[1][1], u.view[2][1]); }
   let d = length(ps.xyz - u.cam.xyz);
   let fd = select(smoothstep(220.0, 720.0, d), smoothstep(900.0, 1600.0, d), ps.w > 20.0);
   let a = col.a * (1.0 - fd) * select(smoothstep(2.0, 12.0, d), smoothstep(80.0, 260.0, d), ps.w > 20.0);
-  o.col = vec4f(col.rgb * a, 1.0); o.kind = 0.0; return o;
+  let fq = ps.xyz - u.foc.xyz; let fora = u.foc.w > 0.0 && (length(fq.xz) > u.foc.w || abs(fq.y) > u.prm.z);
+  o.col = vec4f(col.rgb * select(a, 0.0, fora), 1.0); o.kind = 0.0; return o;
 }
 @fragment fn fsGlow(i: GO) -> @location(0) vec4f {
   let r = length(i.uv); let g = pow(max(1.0 - r, 0.0), 2.4);
@@ -1620,7 +1623,7 @@ const vbuf = mkBuf(new Float32Array(V), GPUBufferUsage.VERTEX), ibuf = mkBuf(new
 const GLOWF = new Float32Array(GLOW.length + 96 * 8), gbuf = mkBuf(GLOWF, GPUBufferUsage.VERTEX); let NGLOW = GLOW.length / 8;
 const OBF = new Float32Array(192 * 24), objbuf = device.createBuffer({ size: OBF.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 const sbuf = mkBuf(new Float32Array(SMOKE), GPUBufferUsage.VERTEX), NSMOKE = SMOKE.length / 4;
-const ubuf = device.createBuffer({ size: 320, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+const ubuf = device.createBuffer({ size: 336, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
 const VL = [{ arrayStride: 40, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }, { shaderLocation: 2, offset: 24, format: 'float32x3' }, { shaderLocation: 3, offset: 36, format: 'float32' }] }];
 VL.push({ arrayStride: 4, attributes: [{ shaderLocation: 4, offset: 0, format: 'float32' }] });
@@ -1673,9 +1676,9 @@ function frameData(t, w, h) {
   const vp = mul4(perspective((view.fov * Math.PI) / 180, w / h, NEAR, FAR), vw);
   const lc = [0, -10, 0], le = add(lc, scl(SUN, 600));
   const lvp = mul4(ortho(-250, 250, -250, 250, 200, 1100), lookAt(le, lc, [0, 1, 0]));
-  const U = new Float32Array(80);
+  const U = new Float32Array(84); U.set(FOC.slice(0, 4), 80);
   U.set(vp, 0); U.set(inv4(vp), 16); U.set(lvp, 32); U.set(vw, 48);
-  U.set([...view.eye, t], 64); U.set([...SUN, 0], 68); U.set([w, h, 1 / w, 1 / h], 72); U.set([NEAR, FAR, 0, 0], 76);
+  U.set([...view.eye, t], 64); U.set([...SUN, 0], 68); U.set([w, h, 1 / w, 1 / h], 72); U.set([NEAR, FAR, FOC[4], 0], 76);
   device.queue.writeBuffer(ubuf, 0, U);
 }
 function render(t, doShadow = true) {
@@ -1714,8 +1717,8 @@ const CINE = Q.has('cine');
 const MESA = ['https://daggerheart.arosa.net.br', 'http://localhost:3000'];
 const NA_MESA = !CAPTURE && !CINE && window.parent !== window, SOLO = !CAPTURE && !CINE && !NA_MESA, JOGO = !CAPTURE && !CINE;
 const MARCAS = JOGO || Q.has('marcas');
-let EST = EN.novo(), MESTRE = SOLO, HL = 0, HOVER = null, ORIG = null, VISTO = null;
-const FM = [], EV = [];
+let EST = EN.novo(), MESTRE = SOLO, HL = 0, HOVER = null, ORIG = null, VISTO = null, FK = -1, ALA_H = -1; // FK: enigma aberto na tela (-1 = mapa)
+const FM = [], EV = [], PISCA = [];
 if (CAPTURE) { const e = Q.get('estado'); if (e === 'resolvido' || e === 'aberta') for (let k = 0; k < 6; k++) EN.mestre(EST, 'resolver', k); if (e === 'aberta') EN.mestre(EST, 'resolver', 6); }
 if (SOLO) try { const j = JSON.parse(localStorage.getItem('biblioteca-enigmas')); if (j?.v === 1) EST = j; } catch { /* estado novo */ }
 const guardar = () => { if (SOLO) try { localStorage.setItem('biblioteca-enigmas', JSON.stringify(EST)); } catch { /* sem espaço */ } };
@@ -1747,28 +1750,40 @@ function atualizar(t) {
     GLOWF[i * 8] = p[0]; GLOWF[i * 8 + 1] = p[1]; GLOWF[i * 8 + 2] = p[2]; GLOWF[i * 8 + 3] = GLOW[i * 8 + 3] * EV[k];
   }
   let n = GLOW.length / 8;
-  if (MARCAS) { // marcas pulsando nos pontos clicáveis, só de perto
+  const luz = (q, sz, col, a) => { if (n < GLOWF.length / 8) GLOWF.set([q[0], q[1], q[2], sz, col[0], col[1], col[2], a], 8 * n++); };
+  if (MARCAS && FK < 0) for (let k = 0; k < 7; k++) { // no mapa: um farol sobre cada enigma ainda por fazer, só de perto
+    const { c, r } = focos()[k], d = len(sub(c, view.eye)) - (k === 6 ? 0 : 0), ph = HOT.find((h) => h.id.endsWith('.pedra') && ALA_DE(h.id) === k);
+    if (d > r + 120 || (k < 6 ? EST.pedras[k] === 2 : !EST.pedras.includes(1))) continue;
+    const pu = 0.5 + 0.5 * Math.sin(t * 2.2 + k), col = k < 6 ? lerp(VERT[k], [1, 1, 1], 0.3) : [1, 0.9, 0.6];
+    luz(ph ? add(centro(ph), [0, 2.2, 0]) : [0, 11.2, 4], (ALA_H === k ? 8 : 5) + 2 * pu, col, ALA_H === k ? 1.5 : 0.8 + 0.5 * pu);
+  }
+  if (MARCAS && FK >= 0) { // na tela do enigma: marcas pulsando nos pontos clicáveis
     const vistos = new Set();
     for (const h of HOT) {
-      if (n >= GLOWF.length / 8 || !util(h)) continue;
-      const c = centro(h), d = len(sub(c, view.eye)), key = h.id + Math.round(c[0] / 6) + ',' + Math.round(c[2] / 6);
-      if (d > 85 || vistos.has(key)) continue;
+      if (ALA_DE(h.id) !== FK || !util(h)) continue;
+      const c = centro(h), key = h.id + Math.round(c[0] / 6) + ',' + Math.round(c[2] / 6);
+      if (vistos.has(key)) continue;
       vistos.add(key);
       const q = add(c, scl(norm(sub(view.eye, c)), h.r * 0.85)), hv = HOVER === h, pu = 0.5 + 0.5 * Math.sin(t * 2.6 + c[0] * 0.7), k = ALA_DE(h.id);
       const col = lerp(VERT[k === 6 ? +h.id.slice(-1) : k], [1, 1, 1], 0.35);
-      GLOWF.set([q[0], q[1], q[2], hv ? 3 : 1.6 + 0.6 * pu, col[0], col[1], col[2], hv ? 1.4 : 0.55 + 0.45 * pu], n * 8); n++;
+      luz(q, hv ? 3 : 1.6 + 0.6 * pu, col, hv ? 1.4 : 0.55 + 0.45 * pu);
     }
   }
+  for (const f of PISCA) { const a = 1 - (t - f.t) / 0.8; if (a > 0 && a <= 1) luz(f.p, f.ok ? 2.5 + 3 * (1 - a) : 3.5, f.ok ? [1, 0.97, 0.85] : [1, 0.22, 0.18], 1.6 * a); } // clique: lampejo claro (feito) ou vermelho (não dá)
   NGLOW = n; device.queue.writeBuffer(gbuf, 0, GLOWF, 0, n * 8);
 }
-function mirar(cx, cy) {
+function raio(cx, cy) {
   const r = canvas.getBoundingClientRect(), x = ((cx - r.left) / r.width) * 2 - 1, y = 1 - ((cy - r.top) / r.height) * 2;
   const iv = inv4(mul4(perspective((view.fov * Math.PI) / 180, r.width / r.height, NEAR, FAR), lookAt(view.eye, view.target, [0, 1, 0])));
   const un = (z) => { const v = [iv[0] * x + iv[4] * y + iv[8] * z + iv[12], iv[1] * x + iv[5] * y + iv[9] * z + iv[13], iv[2] * x + iv[6] * y + iv[10] * z + iv[14]], w = iv[3] * x + iv[7] * y + iv[11] * z + iv[15]; return scl(v, 1 / w); };
-  const o = un(0), d = norm(sub(un(0.5), o));
+  const o = un(0);
+  return { o, d: norm(sub(un(0.5), o)) };
+}
+function mirar(cx, cy) { // na tela do enigma: o ponto clicável sob o cursor
+  const { o, d } = raio(cx, cy);
   let best = null, bs = Infinity;
   for (const h of HOT) {
-    if (!util(h)) continue;
+    if (ALA_DE(h.id) !== FK || !util(h)) continue;
     const oc = sub(centro(h), o), tc = dot(oc, d);
     if (tc < 0 || tc > 420 || dot(oc, oc) - tc * tc > h.r * h.r) continue;
     const s = tc - (h.on ? 1000 : 0);
@@ -1776,68 +1791,58 @@ function mirar(cx, cy) {
   }
   return best;
 }
-
-// ---------------- painel, dicas e avisos ----------------
-const $ = (id) => document.getElementById(id);
-const FENDA = ['pilar ↔ saia do manto', 'saia ↔ peito', 'pilar ↔ braço caído', 'braço ↔ cabeça', 'cabeça ↔ peito'];
-const MOLDURA = ['bronze e ferro', 'ferro e vidro'];
-function rotulo(id) {
-  const [p, a] = id.split('.'), n = +a.slice(-1), k = ALA_DE(id);
-  if (a === 'pedra') return `Pedra do ${EN.NOMES[k]}`;
-  if (p === 'porta') return `Encaixe da Pedra do ${EN.NOMES[n]}`;
-  const w = EST;
-  return {
-    'peso.L': 'Prato baixo, com lingotes de bronze', 'peso.R': 'Prato alto', 'peso.col': 'Tambor de coluna caído', 'peso.liv': 'Pilha de livros', 'peso.est': 'Estante de cabeça para baixo',
-    'imp.p': 'O pêndulo', 'cal.t': 'A tempestade engaiolada', 'cal.g': 'Grades de ferro da jaula', 'cal.tel': 'Telescópio de lente congelada',
-    'coe.peito': 'Peito da estátua', 'coe.frag': 'Fragmento da estátua', 'coe.pilar': 'Pilar com argola',
-    'luz.porta': 'Porta de luz', 'eco.livro': 'Livro do púlpito',
-  }[id] ?? {
-    imp: () => (w.impeto.r[n] === 0 ? 'Degrau de pedra parada' : 'Pedra em órbita'),
-    cal: () => (w.calor.b[n] ? 'Braseiro aceso' : 'Braseiro frio'),
-    coe: () => (a[0] === 'f' ? `Fenda: ${FENDA[n]}` : w.coesao.c[n] < 0 ? 'Ferrugem de uma corrente' : 'Corrente solta'),
-    luz: () => (a[0] === 'l' ? `Lampião de ${LKIND[n]} (${w.luz.l[n] ? 'aceso' : 'apagado'})` : `Espelho de moldura de ${MOLDURA[n]} (guarda ${w.luz.m[n]} luz${w.luz.m[n] === 1 ? '' : 'es'})`),
-    eco: () => (w.eco.gravado === n ? 'Estante que guarda o Eco' : 'Estante de livros em branco'),
-  }[p]?.() ?? id;
+function mirarAla(cx, cy) { // no mapa: o enigma sob o cursor, se estiver perto
+  const { o, d } = raio(cx, cy);
+  let best = -1, bs = Infinity;
+  focos().forEach(({ c, r }, k) => {
+    const oc = sub(c, o), tc = dot(oc, d), rr = k === 6 ? 16 : r * 0.8;
+    if (len(oc) > r + 140 || tc < 0 || dot(oc, oc) - tc * tc > rr * rr) return;
+    if (tc < bs) { bs = tc; best = k; }
+  });
+  return best;
 }
+let FOCOS = null;
+function focos() { // cada enigma é a sua ilha inteira (o Ímpeto inclui o pêndulo sobre o abismo; a porta, a ilha central)
+  return (FOCOS ??= [...WINGS.map((W, k) => {
+    const imp = k === 1, c = imp ? W.F.P(0, 0, -14) : [W.x, W.h, W.z];
+    return { c, r: W.R + (imp ? 14 : 4), d: W.R * (k === 5 ? 1.75 : imp ? 2.5 : 2.1), h: W.R * (k === 5 ? 1.45 : 0.95), alvo: imp ? W.F.P(0, 8, -18) : add(W.top, [0, 1, 0]),
+      yaw: k === 0 ? Math.atan2(W.F.Z[0], W.F.Z[2]) : 0 };
+  }), { c: [0, 0, 0], r: CR + 4, d: 66, h: 30, alvo: [0, 18, 0], yaw: 0 }]);
+}
+const poseFoco = (k, yaw) => { const { d, h, alvo } = focos()[k]; return { eye: add(alvo, [Math.sin(yaw) * d, h, Math.cos(yaw) * d]), target: [...alvo], fov: 50 }; };
+const yawDe = (k) => (k === 0 || k === 6 ? focos()[k].yaw : Math.atan2(VISTAS[k].eye[0] - focos()[k].alvo[0], VISTAS[k].eye[2] - focos()[k].alvo[2])); // cada enigma abre sempre do mesmo lado
+
+// ---------------- painel (só ícones) ----------------
+const $ = (id) => document.getElementById(id);
 const VISTAS = [PRESETS[3], { eye: WP(1, 40, 18, -46), target: WP(1, 2, 0, -30), fov: 58 }, PRESETS[5],
   { eye: WP(3, -16, 13, 26), target: WP(3, 0, 12, 0), fov: 62 }, { eye: WP(4, 2, 16, 26), target: WP(4, 0, 4, -6), fov: 62 }, PRESETS[4],
   { eye: [0, 12, 34], target: [0, 11, 0], fov: 55 }];
-let avisoT = 0;
-function avisar(txt, meu = true) {
-  const el = $('aviso'); if (!el) return;
-  el.textContent = txt; el.className = meu ? 'meu' : ''; el.style.opacity = 1;
-  clearTimeout(avisoT); avisoT = setTimeout(() => (el.style.opacity = 0), meu ? 4500 : 7000);
-}
-function botao(txt, title, fn) { const b = document.createElement('button'); b.textContent = txt; b.title = title; b.onclick = fn; return b; }
+const NOME_ALA = [...EN.NOMES, 'Porta'];
+const css = (c) => `rgb(${c.map((v) => Math.round(Math.min(1, v) * 255)).join(',')})`;
+function botao(txt, nome, fn) { const b = document.createElement('button'); b.textContent = txt; b.setAttribute('aria-label', nome); b.onclick = fn; return b; }
 function painel() {
   const el = $('enig'); if (!el) return;
-  const f = $('enig-folego'); f.replaceChildren();
-  if (EST.folego) { const s = document.createElement('span'); s.textContent = `Seguram ${EST.folego.txt}.`; f.append(s, botao('Soltar', 'Devolver o fôlego para onde estava', () => acionar('soltar'))); }
-  else f.textContent = 'O Âmago do grupo está vazio.';
-  const ol = $('enig-alas'); ol.replaceChildren();
+  const np = EST.pedras.filter((p) => p === 2).length, f = $('enig-folego');
+  f.classList.toggle('vazio', !EST.folego); f.disabled = !EST.folego;
+  f.style.setProperty('--c', EST.folego ? css(VERT[EST.folego.a]) : '#ffffff40');
+  const al = $('enig-alas'); al.replaceChildren();
   for (let k = 0; k < 7; k++) {
-    const li = document.createElement('li'), nome = document.createElement('b'), st = document.createElement('span');
-    nome.textContent = k < 6 ? EN.NOMES[k] : 'A porta';
-    const np = EST.pedras.filter((p) => p === 2).length;
-    st.textContent = EST.trava[k] ? 'selada' : k === 6 ? (np === 6 ? 'aberta' : `${np}/6 pedras`)
-      : ['', 'com o grupo', 'na porta'][EST.pedras[k]] || (EN.resolvida(EST, k) ? 'pedra livre' : 'presa');
-    li.className = EST.trava[k] ? 'trava' : (k < 6 ? EST.pedras[k] : np === 6) ? 'feita' : '';
-    li.append(botao('◎', 'Ir até lá', () => voar(VISTAS[k])), nome, st);
-    if (MESTRE) li.append(botao('↺', 'Reiniciar', () => mestreAcao('reiniciar', k)), botao('✓', 'Resolver', () => mestreAcao('resolver', k)), botao(EST.trava[k] ? '🔓' : '🔒', EST.trava[k] ? 'Liberar' : 'Selar', () => mestreAcao('travar', k)));
-    ol.append(li);
+    const col = document.createElement('div'), hx = botao('', NOME_ALA[k], () => abrir(k));
+    hx.className = 'hex ' + (EST.trava[k] ? 'trava' : k === 6 ? (np === 6 ? 'porta' : np ? 'livre' : 'presa') : ['', 'grupo', 'porta'][EST.pedras[k]] || (EN.resolvida(EST, k) ? 'livre' : 'presa')) + (FK === k ? ' aqui' : '');
+    hx.style.setProperty('--c', k < 6 ? css(VERT[k]) : '#ffe08a');
+    if (k === 6) hx.style.setProperty('--p', np / 6);
+    col.append(hx);
+    if (MESTRE) col.append(botao('↺', `Reiniciar: ${NOME_ALA[k]}`, () => mestreAcao('reiniciar', k)), botao('✓', `Resolver: ${NOME_ALA[k]}`, () => mestreAcao('resolver', k)), botao(EST.trava[k] ? '🔒' : '🔓', `${EST.trava[k] ? 'Liberar' : 'Selar'}: ${NOME_ALA[k]}`, () => mestreAcao('travar', k)));
+    if (MESTRE && EST.trava[k]) col.lastChild.className = 'selada';
+    al.append(col);
   }
-  $('enig-modo').textContent = NA_MESA ? (MESTRE ? 'mesa · mestre' : 'mesa') : 'sozinho neste navegador';
 }
-function mudou() {
-  if (VISTO !== null && EST.n > VISTO && EST.msg) {
-    avisar(EST.msg, false);
-    if (EST.visao && $('visao')) { $('visao-txt').textContent = EN.VISAO; $('visao').style.display = 'grid'; }
-  }
-  VISTO = EST.n; painel();
-}
-function acionar(id) {
+function mudou() { VISTO = EST.n; painel(); }
+function piscar(p, ok) { if (p) PISCA.push({ p, ok, t: performance.now() / 1000 }); while (PISCA.length > 8) PISCA.shift(); }
+function acionar(id, p) {
   const d = EN.dica(EST, id);
-  if (!d.ok) { avisar(d.txt); return; }
+  piscar(p, d.ok);
+  if (!d.ok) return;
   if (NA_MESA) { if (ORIG) parent.postMessage({ t: 'enigma', acao: 'clicar', alvo: id }, ORIG); return; }
   EN.agir(EST, id, 'O grupo'); guardar(); mudou();
 }
@@ -1845,7 +1850,7 @@ function mestreAcao(acao, k) {
   if (NA_MESA) { if (ORIG) parent.postMessage({ t: 'enigma', acao: 'mestre', m: acao, ala: k }, ORIG); return; }
   EN.mestre(EST, acao, k); guardar(); mudou();
 }
-let voar = () => {};
+let abrir = () => {};
 
 // ---------------- captura (prints + órbita 360) ----------------
 if (CAPTURE) {
@@ -1853,8 +1858,9 @@ if (CAPTURE) {
   canvas.width = W; canvas.height = H; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
   for (const id of ['hud', 'enig']) if ($(id)) $(id).style.display = 'none';
   await device.queue.onSubmittedWorkDone();
-  const vistas = Q.get('vistas') === 'enigmas' ? VISTAS : PRESETS;
-  if (CAPTURE === 'shots') for (let k = 0; k < vistas.length; k++) { setView(vistas[k]); render(10 + k * 2.5); await post(`shot_${k + 1}.png`, canvas.toDataURL('image/png')); }
+  const qv = Q.get('vistas'), vistas = qv === 'enigmas' || qv === 'foco' ? VISTAS : PRESETS;
+  if (qv === 'foco') render(0); // posiciona as peças antes de medir cada enigma
+  if (CAPTURE === 'shots') for (let k = 0; k < vistas.length; k++) { if (qv === 'foco') { FK = k; const { c, r } = focos()[k]; FOC.splice(0, 5, ...c, r, 90); setView(poseFoco(k, yawDe(k) + (+Q.get('giro') || 0))); } else setView(vistas[k]); render(10 + k * 2.5); await post(`shot_${k + 1}.png`, canvas.toDataURL('image/png')); }
   if (CAPTURE === 'orbit') { const N = +(Q.get('n') || 72); for (let i = 0; i < N; i++) { orbitView(i, N); render(20 + i * 0.3); await post(`orbit_${String(i).padStart(3, '0')}.jpg`, canvas.toDataURL('image/jpeg', 0.9)); } }
   if (CAPTURE === 'bench') {
     setView(PRESETS[0]); render(0); await device.queue.onSubmittedWorkDone();
@@ -1871,46 +1877,63 @@ if (CAPTURE) {
   const ease = (x) => x * x * (3 - 2 * x);
   const ir = (to, now, dur) => { anim = { from: { eye: [...view.eye], target: [...view.target], fov: view.fov }, to, t0: now, dur }; };
   const goTo = (k, now) => ir(PRESETS[k], now, CINE ? 4.5 : 2.4);
-  voar = (to) => { tour = false; ir(to, performance.now() / 1000, 2.2); };
+  let ANTES = null, fr = 0; // a vista do mapa antes de abrir um enigma; raio visível atual
+  const tela = $('foco');
+  abrir = (k) => {
+    if (FK === k) return;
+    tour = false; HOVER = null; HL = 0;
+    if (FK < 0) { ANTES = { eye: [...view.eye], target: [...view.target], fov: view.fov }; fr = 420; }
+    FK = k; FOC.splice(0, 3, ...focos()[k].c); FOC[4] = 90;
+    ir(poseFoco(k, yawDe(k)), performance.now() / 1000, 1.6);
+    tela?.classList.add('on'); painel();
+  };
+  const fechar = () => {
+    if (FK < 0) return;
+    FK = -1; HOVER = null; HL = 0; tela?.classList.remove('on');
+    if (ANTES) ir(ANTES, performance.now() / 1000, 1.4);
+    painel();
+  };
+  if ($('foco-x')) $('foco-x').onclick = fechar;
   const keys = new Set();
   let drag = null;
-  const stopTour = () => { tour = false; anim = null; };
-  const dica = $('dica');
+  const stopTour = () => { tour = false; if (FK < 0) anim = null; };
   const passar = (e) => {
-    const h = mirar(e.clientX, e.clientY);
-    HOVER = h; HL = h ? h.o : 0; canvas.style.cursor = h ? 'pointer' : '';
-    if (!h) { dica.style.display = 'none'; return; }
-    const d = EN.dica(EST, h.id), b = document.createElement('b'), s = document.createElement('span');
-    b.textContent = rotulo(h.id); s.textContent = d.ok ? `▸ ${d.txt}` : d.txt; s.className = d.ok ? 'ok' : 'nao';
-    dica.replaceChildren(b, s); dica.style.display = 'block';
-    dica.style.left = Math.min(e.clientX + 16, innerWidth - dica.offsetWidth - 8) + 'px'; dica.style.top = Math.min(e.clientY + 18, innerHeight - dica.offsetHeight - 8) + 'px';
+    if (FK >= 0) { const h = mirar(e.clientX, e.clientY); HOVER = h; HL = h ? h.o : 0; canvas.style.cursor = h ? 'pointer' : ''; return; }
+    ALA_H = mirarAla(e.clientX, e.clientY); canvas.style.cursor = ALA_H >= 0 ? 'pointer' : '';
   };
   canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }; canvas.setPointerCapture(e.pointerId); stopTour(); });
   canvas.addEventListener('pointerup', (e) => {
     const d = drag; drag = null;
-    if (JOGO && d && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) { const h = mirar(e.clientX, e.clientY); if (h) { acionar(h.id); passar(e); } }
+    if (!JOGO || !d || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) >= 6) return;
+    if (FK < 0) { const k = mirarAla(e.clientX, e.clientY); if (k >= 0) abrir(k); return; }
+    const h = mirar(e.clientX, e.clientY); if (h) { acionar(h.id, centro(h)); passar(e); }
   });
-  canvas.addEventListener('pointerleave', () => { HOVER = null; HL = 0; if (dica) dica.style.display = 'none'; });
+  canvas.addEventListener('pointerleave', () => { HOVER = null; HL = 0; ALA_H = -1; });
   canvas.addEventListener('pointermove', (e) => {
     if (!drag) { if (JOGO) passar(e); return; }
     const dx = (e.clientX - drag.x) * 0.005, dy = (e.clientY - drag.y) * 0.005; drag.x = e.clientX; drag.y = e.clientY;
     const o = sub(view.eye, view.target), r = len(o); let yaw = Math.atan2(o[0], o[2]), pit = Math.asin(clamp(o[1] / r, -1, 1));
-    yaw -= dx; pit = clamp(pit + dy, -1.45, 1.45);
+    yaw -= dx; pit = FK >= 0 ? clamp(pit + dy, FK === 5 ? 0.5 : 0.06, 1.35) : clamp(pit + dy, -1.45, 1.45); // no enigma: de cima do chão (no arquivo, por cima das estantes)
+    if (FK === 6) yaw = clamp(yaw, -1.1, 1.1); // a porta: só pela frente
     view.eye = add(view.target, [Math.sin(yaw) * Math.cos(pit) * r, Math.sin(pit) * r, Math.cos(yaw) * Math.cos(pit) * r]);
   });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); stopTour(); const o = sub(view.eye, view.target), r = clamp(len(o) * Math.exp(e.deltaY * 0.001), 3, 900); view.eye = add(view.target, scl(norm(o), r)); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault(); stopTour();
+    const R = FK >= 0 ? focos()[FK].r : 0, o = sub(view.eye, view.target), r = clamp(len(o) * Math.exp(e.deltaY * 0.001), FK >= 0 ? R * 0.35 : 3, FK >= 0 ? R * 3 : 900);
+    view.eye = add(view.target, scl(norm(o), r));
+  }, { passive: false });
   addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLElement && e.target.closest('button')) return;
     const k = e.key.toLowerCase();
-    if (k === 'escape' && $('visao')) { $('visao').style.display = 'none'; return; }
+    if (k === 'escape') { fechar(); return; }
+    if (k === 'h') { for (const id of ['hud', 'enig']) { const hd = $(id); if (hd) hd.style.display = hd.style.display === 'none' ? '' : 'none'; } return; }
+    if (FK >= 0) return; // na tela do enigma a câmera só gira em volta dele
     if (k >= '1' && k <= '6') { tour = false; goTo(+k - 1, performance.now() / 1000); return; }
     if (k === 't') { tour = !tour; tourT0 = 0; return; }
-    if (k === 'h') { for (const id of ['hud', 'enig']) { const hd = $(id); if (hd) hd.style.display = hd.style.display === 'none' ? '' : 'none'; } return; }
     keys.add(k); if ('wasdqe'.includes(k)) stopTour();
   });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-  if ($('visao')) $('visao').onclick = () => ($('visao').style.display = 'none');
-  if ($('enig-min')) $('enig-min').onclick = () => $('enig').classList.toggle('min');
+  if ($('enig-folego')) $('enig-folego').onclick = () => acionar('soltar');
   // ponte com o tabletop: só aceita o estado vindo da janela-mãe, e só das origens da mesa
   addEventListener('message', (ev) => {
     if (!NA_MESA || ev.source !== parent || !MESA.includes(ev.origin)) return;
@@ -1934,7 +1957,8 @@ if (CAPTURE) {
       view.eye = lerp(anim.from.eye, anim.to.eye, k); view.target = lerp(anim.from.target, anim.to.target, k); view.fov = anim.from.fov + (anim.to.fov - anim.from.fov) * k;
       if (k >= 1) anim = null;
     }
-    if (keys.size) {
+    if (FK >= 0 || FOC[3] > 0) { fr += ((FK >= 0 ? focos()[FK].r : 700) - fr) * (1 - Math.exp(-dt * 3.2)); FOC[3] = FK < 0 && fr > 650 ? 0 : fr; }
+    if (keys.size && FK < 0) {
       const f = norm(sub(view.target, view.eye)), r = norm([-f[2], 0, f[0]]), sp = 30 * dt * (keys.has('shift') ? 3 : 1);
       let m = [0, 0, 0];
       if (keys.has('w')) m = add(m, f); if (keys.has('s')) m = sub(m, f); if (keys.has('d')) m = add(m, r); if (keys.has('a')) m = sub(m, r);
