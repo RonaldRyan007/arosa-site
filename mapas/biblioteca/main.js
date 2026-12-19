@@ -1851,6 +1851,91 @@ function mestreAcao(acao, k) {
 }
 let abrir = () => {};
 
+// ---------------- monstros do tabletop: Three.js num canvas por cima do WebGPU, com a mesma câmera ----------------
+// Cada monstro com miniatura 3D fica na arena da sua ala (vários se espalham em arco). Some quando outra ala está aberta.
+// ponytail: sem oclusão pelo cenário (é outro canvas); as arenas são abertas, então quase não aparece.
+const MONSTRO_ALA = { lastro: 0, corrupio: 1, 'tempestade-engaiolada': 2, remendada: 3, 'sem-lume': 4, 'bibliotecario-eco': 5 };
+const MONSTRO_ALT = { lastro: 8, corrupio: 6, 'tempestade-engaiolada': 8.5, remendada: 8.5, 'sem-lume': 9, 'bibliotecario-eco': 9 }; // altura no mapa: maiores que gente, menores que a estátua (15)
+let MON = null, MON_P = null;
+function monstros(lista) {
+  const pecas = lista.filter((p) => p && typeof p.id === 'string' && Object.hasOwn(MONSTRO_ALA, p.modelo)).slice(0, 24);
+  if (!pecas.length && !MON) return;
+  (MON_P ??= criarMonstros()).then((m) => { MON = m; m.pecas(pecas); }).catch((e) => console.error('monstros', e));
+}
+async function criarMonstros() {
+  const T = await import('three'); // import map em index.html (jsDelivr, a mesma versão da home)
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
+  const cv = document.createElement('canvas');
+  cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1';
+  canvas.after(cv);
+  const gl = new T.WebGLRenderer({ canvas: cv, alpha: true, antialias: true });
+  gl.setClearColor(0, 0); gl.outputColorSpace = T.SRGBColorSpace;
+  const cena = new T.Scene(), cam = new T.PerspectiveCamera(60, 1, NEAR, FAR);
+  cena.add(new T.HemisphereLight(0xf0e8ff, 0x3a3058, 3.4));
+  const sol = new T.DirectionalLight(0xfff0d8, 3.0); sol.position.set(-0.5, 1, 0.6); cena.add(sol);
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), base = {};
+  const modelo = (k) => (base[k] ??= loader.loadAsync(`../../modelos/monstros/${k}.glb`).then((g) => {
+    const o = g.scene, b = new T.Box3().setFromObject(o), sz = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3());
+    o.position.set(-c.x, -b.min.y, -c.z);
+    const raiz = new T.Group(); raiz.add(o); raiz.scale.setScalar(MONSTRO_ALT[k] / sz.y); return raiz;
+  }));
+  const vivos = new Map(); // id -> { g, ala, p, rotulo }
+  const rotulos = document.createElement('div'); rotulos.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1;font:13px Georgia,serif;color:#f3e6d6;text-shadow:0 1px 3px #000';
+  document.body.append(rotulos);
+  const lugar = (k, i, n) => { // em frente ao centro da ala, virado para a câmera do enigma
+    const W = WINGS[k], v = VISTAS[k].eye, d = norm([v[0] - W.top[0], 0, v[2] - W.top[2]]), lado = [-d[2], 0, d[0]];
+    const c = add(W.top, scl(d, W.R * (k === 1 ? 0.25 : 0.45))), o = (i - (n - 1) / 2) * 7;
+    return { pos: add(add(c, scl(lado, o)), scl(d, -Math.abs(o) * 0.35)), yaw: Math.atan2(d[0], d[2]) };
+  };
+  return {
+    pecas(lista) {
+      const porAla = {};
+      for (const p of lista) (porAla[MONSTRO_ALA[p.modelo]] ??= []).push(p);
+      for (const [id, v] of vivos) if (!lista.some((p) => p.id === id && p.modelo === v.p.modelo)) { cena.remove(v.g); v.rotulo.remove(); vivos.delete(id); }
+      for (const [k, ps] of Object.entries(porAla)) ps.forEach((p, i) => {
+        let v = vivos.get(p.id);
+        if (!v) {
+          v = { g: new T.Group(), ala: +k, p, rotulo: document.createElement('div') };
+          v.rotulo.style.cssText = 'position:absolute;transform:translate(-50%,-100%);white-space:nowrap;padding:2px 7px;border-radius:8px;background:#120e22b3;border:1px solid #ffe08a40';
+          rotulos.append(v.rotulo); cena.add(v.g); vivos.set(p.id, v);
+          modelo(p.modelo).then((m) => v.g.add(m.clone()));
+        }
+        v.p = p; v.i = i; const { pos, yaw } = lugar(+k, i, ps.length);
+        v.g.position.set(...pos); v.g.rotation.set(0, yaw, 0);
+        const caido = p.pvMax > 0 && p.pv >= p.pvMax; // todos os PV marcados: tomba
+        if (caido) v.g.rotation.z = Math.PI / 2 - 0.12; // tomba de lado
+        v.g.traverse((o) => { if (o.material) { o.material.transparent = p.oculto || caido; o.material.opacity = p.oculto ? 0.45 : caido ? 0.7 : 1; } });
+        v.rotulo.textContent = [p.nome, p.pvMax > 0 ? `PV ${p.pv}/${p.pvMax}` : ''].filter(Boolean).join(' · ');
+      });
+    },
+    desenhar() {
+      if (!vivos.size) { cv.style.display = rotulos.style.display = 'none'; return; }
+      cv.style.display = rotulos.style.display = '';
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (cv.width !== Math.round(w * Math.min(devicePixelRatio, 1.5))) { gl.setPixelRatio(Math.min(devicePixelRatio, 1.5)); gl.setSize(w, h, false); }
+      cam.fov = view.fov; cam.aspect = w / h; cam.position.set(...view.eye); cam.lookAt(...view.target); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      for (const v of vivos.values()) {
+        v.g.visible = FK < 0 || FK === v.ala;
+        const q = new T.Vector3(...v.g.position.toArray()).add(new T.Vector3(0, MONSTRO_ALT[v.p.modelo] * (v.g.rotation.z ? 0.35 : 1) + 1 + (v.i % 2) * 2.2, 0)).project(cam);
+        const ok = v.g.visible && v.rotulo.textContent && q.z < 1 && len(sub(view.eye, v.g.position.toArray())) < 260;
+        v.rotulo.style.display = ok ? '' : 'none';
+        if (ok) { v.rotulo.style.left = `${(q.x + 1) * 50}%`; v.rotulo.style.top = `${(1 - q.y) * 50}%`; }
+      }
+      gl.render(cena, cam);
+    },
+    pick(cx, cy) { // o monstro sob o cursor (id da peça) ou null
+      if (!vivos.size) return null;
+      const r = canvas.getBoundingClientRect(), rc = new T.Raycaster();
+      rc.setFromCamera(new T.Vector2(((cx - r.left) / r.width) * 2 - 1, 1 - ((cy - r.top) / r.height) * 2), cam);
+      const hit = rc.intersectObjects([...vivos.values()].filter((v) => v.g.visible).map((v) => v.g), true)[0];
+      if (!hit) return null;
+      for (const [id, v] of vivos) { let o = hit.object; while (o) { if (o === v.g) return id; o = o.parent; } }
+      return null;
+    },
+  };
+}
+
 // ---------------- captura (prints + órbita 360) ----------------
 if (CAPTURE) {
   const W = +(Q.get('w') || 1600), H = +(Q.get('h') || 900);
@@ -1905,7 +1990,8 @@ if (CAPTURE) {
   canvas.addEventListener('pointerup', (e) => {
     const d = drag; drag = null;
     if (!JOGO || !d || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) >= 6) return;
-    if (FK < 0) { const k = mirarAla(e.clientX, e.clientY); if (k >= 0) abrir(k); return; }
+    if (FK < 0) { const mp = MON?.pick(e.clientX, e.clientY); if (mp) { if (ORIG) parent.postMessage({ t: 'peca', id: mp }, ORIG); return; } const k = mirarAla(e.clientX, e.clientY); if (k >= 0) abrir(k); return; }
+    const mp = MON?.pick(e.clientX, e.clientY); if (mp) { if (ORIG) parent.postMessage({ t: 'peca', id: mp }, ORIG); return; }
     const h = mirar(e.clientX, e.clientY); if (h) { acionar(h.id, centro(h)); passar(e); }
   });
   canvas.addEventListener('pointerleave', () => { HOVER = null; HL = 0; ALA_H = -1; });
@@ -1938,7 +2024,7 @@ if (CAPTURE) {
   addEventListener('message', (ev) => {
     if (!NA_MESA || ev.source !== parent || !MESA.includes(ev.origin)) return;
     const m = ev.data; if (!m || typeof m !== 'object') return;
-    if (m.t === 'estado') { ORIG = ev.origin; EST = m.enigmas && m.enigmas.v === 2 ? m.enigmas : EN.novo(); MESTRE = m.mestre === true; mudou(); }
+    if (m.t === 'estado') { ORIG = ev.origin; monstros(Array.isArray(m.pecas) ? m.pecas : []); EST = m.enigmas && m.enigmas.v === 2 ? m.enigmas : EN.novo(); MESTRE = m.mestre === true; mudou(); }
   });
   if (NA_MESA) for (const o of MESA) parent.postMessage({ t: 'pronto' }, o);
   if (!JOGO && $('enig')) $('enig').style.display = 'none';
@@ -1970,6 +2056,7 @@ if (CAPTURE) {
     if (hr > 900) { const k = 900 / hr, d = [view.eye[0] * (k - 1), 0, view.eye[2] * (k - 1)]; view.eye = add(view.eye, d); view.target = add(view.target, d); }
     view.eye[1] = clamp(view.eye[1], -320, 420);
     render(now, (frameN++ & 1) === 0);
+    MON?.desenhar(now);
     if (CINE && frameN === 3) parent.postMessage('mapa-pronto', location.origin); // shaders prontos: a contagem pode mostrar
     fN++; fT += dt; if (fT > 0.5) { fpsEl.textContent = `${Math.round(fN / fT)} fps`; fN = 0; fT = 0; }
     requestAnimationFrame(loop);
