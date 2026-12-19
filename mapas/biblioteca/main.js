@@ -188,10 +188,10 @@ const faceYaw = (p, q) => Math.atan2(-(q[0] - p[0]), q[2] - p[2]); // yaw que fa
 const at = (F, x, y, z, lx, lz) => { const p = F.P(x, y, z), q = F.P(lx, y, lz); return frame(p, UP, faceYaw(p, q)); };
 const EN = (() => {
 // Os enigmas da Biblioteca Partida: regras puras (sem DOM, sem banco). As mesmas no mapa (arosa.net.br) e no servidor do tabletop.
+// Três enigmas curtos (Peso, Luz, Eco) e três arenas (Ímpeto, Calor, Coesão); a pedra de cada ala só aparece quando o mestre libera.
 // O grupo segura um só Fôlego por vez: clicar num objeto sem nada no Âmago sorve dele; segurando, sopra nele.
 // Teste: node enigmas.test.mjs
 const NOMES = ['Peso', 'Ímpeto', 'Calor', 'Coesão', 'Luz', 'Eco'];
-const DO = (k) => (k === 3 || k === 4 ? 'da' : 'do'); // da Coesão, da Luz
 const ECOS = ['Tudo o que se tira, se deve.', 'O vento só obedece a quem cala.', 'Não segure o que não pode carregar.', 'Nada atravessa o vazio sozinho.', 'O semelhante chama o semelhante.', 'Lembrem por nós.'];
 const LEIS = [
   'Lei da Troca: o que se sorve de um lugar precisa ser soprado em outro.',
@@ -205,9 +205,11 @@ const VISAO = 'No Eco do livro, vocês veem a cidade dos Nímbrios no alto, acim
 const METAL = ['vidro', 'bronze', 'ferro', 'vidro', 'bronze', 'ferro']; // os seis lampiões (o de bronze n.º 1 começa aceso)
 const ESPELHO = [['bronze', 'ferro'], ['ferro', 'vidro']]; // o que cada moldura imita
 const NOME_ESP = ['o espelho de moldura de bronze e ferro', 'o espelho de moldura de ferro e vidro'];
-/** Fendas da estátua da Coesão: 0 chão (pilares), 1 saia do manto, 2 braço caído, 3 cabeça, 4 peito. */
+/** Fendas da estátua da Coesão (só a geometria do mapa usa): 0 chão, 1 saia, 2 braço, 3 cabeça, 4 peito. */
 const FENDAS = [[0, 1], [1, 4], [0, 2], [2, 3], [3, 4]];
-const NOME_FENDA = ['entre o pilar e a saia do manto', 'entre a saia e o peito', 'entre o pilar e o braço caído', 'entre o braço e a cabeça', 'entre a cabeça e o peito'];
+/** Peso, Luz e Eco são enigmas curtos; Ímpeto, Calor e Coesão são arenas de combate. A pedra só aparece quando o mestre libera. */
+const ARENA = [false, true, true, true, false, false];
+const DO = (k) => (k === 3 || k === 4 ? 'da' : 'do'); // da Coesão, da Luz
 
 class Recusa extends Error {}
 const nao = (m) => { throw new Recusa(m); };
@@ -215,19 +217,20 @@ const ac = (inf, pas, obj, res) => ({ f: `${inf} ${obj}`, p: `${pas} ${obj}`, r:
 
 function novo() {
   return {
-    v: 1, n: 0, msg: '', visao: false, folego: null,
+    v: 2, n: 0, msg: '', visao: false, folego: null,
     pedras: [0, 0, 0, 0, 0, 0], // 0 na ala, 1 com o grupo, 2 na porta
+    lib: [false, false, false, false, false, false], // o mestre fez a pedra aparecer
     trava: [false, false, false, false, false, false, false], // a sétima é a porta
-    peso: { L: 4, r: 0, col: 1, liv: 1 },
-    impeto: { p: 2, r: [1, 1, 1, 1, 1, 1] }, // pedra: 1 girando, 0 parada (degrau), -1 arremessada
-    calor: { t: 3, b: [0, 0, 0], tel: 0, g: 1 }, // grades: 1 mornas, 0 Ermas (quebradiças), -1 partidas
-    coesao: { c: [0, 0, 0, 0], peito: 0 }, // corrente: 0 solta, -1 ferrugem, 1..5 esticada na fenda n-1
-    luz: { l: [0, 1, 0, 0, 0, 0], m: [2, 3] },
+    peso: { L: 2, r: 0, col: 1, liv: 1 },
+    impeto: { p: 2, r: [1, 1, 1, 1, 1, 1] }, // arena: muda só quando o mestre libera
+    calor: { t: 3, b: [0, 0, 0], tel: 0, g: 1 },
+    coesao: { c: [0, 0, 0, 0], peito: 0 },
+    luz: { l: [0, 1, 0, 0, 0, 0], m: [0, 0] },
     eco: { livro: 1, gravado: -1 },
   };
 }
 const RESOLVIDO = [
-  { peso: { L: 2, r: 2, col: 1, liv: 1 } },
+  { peso: { L: 1, r: 1, col: 1, liv: 1 } },
   { impeto: { p: 0, r: [0, 0, -1, -1, -1, -1] } },
   { calor: { t: 0, b: [1, 1, 1], tel: 1, g: -1 } },
   { coesao: { c: [-1, -1, 1, 2], peito: 2 } },
@@ -236,160 +239,49 @@ const RESOLVIDO = [
 ];
 const CHAVE = ['peso', 'impeto', 'calor', 'coesao', 'luz', 'eco'];
 
-function resolvida(s, k) {
-  const { peso, impeto, calor, coesao, luz, eco } = s;
-  return [1 + peso.r > peso.L, impeto.p === 0 && impeto.r.filter((x) => x === 0).length >= 2, calor.g === -1,
-    coesao.peito >= 2, luz.l.every(Boolean), eco.gravado >= 0][k];
+/** O grupo terminou o enigma (só o cenário muda; a pedra espera o mestre). */
+function feito(s, k) {
+  return [1 + s.peso.r > s.peso.L, false, false, false, s.luz.l.every(Boolean), s.eco.gravado >= 0][k];
 }
+/** A pedra da ala está livre: o mestre a fez aparecer. */
+const resolvida = (s, k) => s.lib[k];
 const portaAberta = (s) => s.pedras.every((p) => p === 2);
-/** A corrente de fendas liga o chão ao peito? */
-function ligado(s) {
-  const usadas = FENDAS.filter((_, i) => s.coesao.c.includes(i + 1)), vis = new Set([0]);
-  for (let mudou = true; mudou;) { mudou = false; for (const [a, b] of usadas) if (vis.has(a) !== vis.has(b)) { vis.add(a); vis.add(b); mudou = true; } }
-  return vis.has(4);
-}
 
-// ── cada ala: sorver (sem nada no Âmago) ou soprar (segurando) ──
-function peso(s, alvo, seg) {
-  const w = s.peso, so = (txt) => { s.folego = { a: 0, de: alvo, txt }; };
-  if (!seg) switch (alvo) {
-    case 'L': if (!w.L) nao('Não sobrou lingote no prato baixo.'); w.L--; so('o Peso de um lingote');
-      return ac('Sorver', 'sorveu', 'o Peso de um lingote do prato baixo', 'O lingote fica leve e sobe, e o prato baixo alivia.');
-    case 'col': if (!w.col) nao('O tambor da coluna já está Ermo de Peso: não há o que sorver.'); w.col = 0; so('o Peso do tambor da coluna');
-      return ac('Sorver', 'sorveu', 'o Peso do tambor da coluna', 'A pedra fica Erma de Peso e começa a flutuar.');
-    case 'liv': if (!w.liv) nao('A pilha de livros já está Erma de Peso: não há o que sorver.'); w.liv = 0; so('o Peso da pilha de livros');
-      return ac('Sorver', 'sorveu', 'o Peso da pilha de livros', 'Os livros ficam Ermos de Peso e sobem devagar.');
-    case 'R': if (!w.r) nao('O prato alto quase não pesa: tirar Peso dele não ajuda em nada.'); w.r--; so('o Peso soprado no prato alto');
-      return ac('Sorver', 'sorveu', 'o Peso do prato alto', 'O prato alto alivia.');
-    case 'est': nao('As estantes de cabeça para baixo já são Ermas de Peso: é por isso que flutuam. Não há Peso nelas para sorver.');
-  }
-  else switch (alvo) {
-    case 'R': w.r++; return ac('Soprar', 'soprou', `${seg} no prato alto`, 1 + w.r > w.L ? 'A balança vira: o prato alto desce até o chão!' : 'O prato alto pesa mais, mas ainda não desce.');
-    case 'L': if (w.L >= 4) nao('Não há lingote flutuando para voltar ao prato.'); w.L++; return ac('Soprar', 'soprou', `${seg} num lingote que flutuava`, 'O lingote volta a pesar e cai de novo no prato baixo.');
-    case 'col': if (w.col) nao('O tambor da coluna ainda tem o seu Peso.'); w.col = 1; return ac('Soprar', 'soprou', `${seg} no tambor da coluna`, 'A pedra volta ao chão.');
-    case 'liv': if (w.liv) nao('A pilha de livros ainda tem o seu Peso.'); w.liv = 1; return ac('Soprar', 'soprou', `${seg} nos livros`, 'Os livros descem de volta.');
-    case 'est': nao('Soprar Peso nas estantes que flutuam faria todas caírem em cima de vocês.');
-  }
-  return null;
-}
-function impeto(s, alvo, seg) {
-  const w = s.impeto, j = /^r[0-5]$/.test(alvo) ? +alvo[1] : -1;
+// ── cada enigma: sorver (sem nada no Âmago) ou soprar (segurando) ──
+function peso(s, alvo, seg) { // 2 cliques: sorver um lingote, soprar no prato alto
+  const w = s.peso;
   if (!seg) {
-    if (alvo === 'p') {
-      if (!w.p) nao('O pêndulo já está parado.');
-      w.p--; s.folego = { a: 1, de: alvo, txt: 'o Ímpeto do pêndulo' };
-      return ac('Sorver', 'sorveu', 'o Ímpeto do pêndulo', w.p ? 'O pêndulo balança menos.' : 'O pêndulo para, pendurado sobre o vazio.');
-    }
-    if (j >= 0) {
-      if (w.r[j] !== 1) nao('Esta pedra está parada: não tem Ímpeto.');
-      w.r[j] = 0; s.folego = { a: 1, de: alvo, txt: 'o Ímpeto de uma pedra da órbita' };
-      return ac('Sorver', 'sorveu', 'o Ímpeto de uma pedra da órbita', 'A pedra para no ar e desliza para virar um degrau.');
-    }
+    if (alvo === 'L') { if (!w.L) nao('Não sobrou lingote no prato baixo.'); w.L--; s.folego = { a: 0, de: alvo, txt: 'o Peso de um lingote' };
+      return ac('Sorver', 'sorveu', 'o Peso de um lingote do prato baixo', 'O lingote fica leve e sobe. Agora soprem esse Peso em algum lugar.'); }
+    if (alvo === 'R') { if (!w.r) nao('O prato alto quase não pesa: tirar Peso dele não ajuda.'); w.r--; s.folego = { a: 0, de: alvo, txt: 'o Peso soprado no prato alto' };
+      return ac('Sorver', 'sorveu', 'o Peso do prato alto', 'O prato alto alivia.'); }
   } else {
-    if (alvo === 'p') {
-      if (w.p >= 3) nao('O pêndulo já balança no limite.');
-      w.p++; return ac('Soprar', 'soprou', `${seg} no pêndulo`, 'O pêndulo balança mais forte.');
-    }
-    if (j >= 0) {
-      if (w.r[j] === 0) { w.r[j] = 1; return ac('Soprar', 'soprou', `${seg} numa pedra parada`, 'O degrau volta a girar na órbita.'); }
-      if (w.r[j] === 1) { w.r[j] = -1; return ac('Soprar', 'soprou', `${seg} numa pedra da órbita`, 'Com Ímpeto demais, a pedra dispara para fora da órbita e some no vazio.'); }
-      nao('Essa pedra já se perdeu no vazio.');
-    }
+    if (alvo === 'R') { w.r++; return ac('Soprar', 'soprou', `${seg} no prato alto`, 1 + w.r > w.L ? 'A balança vira: o prato alto desce até o chão!' : 'O prato alto pesa mais, mas ainda não desce.'); }
+    if (alvo === 'L') { if (w.L >= 2) nao('Não há lingote flutuando para voltar ao prato.'); w.L++; return ac('Soprar', 'soprou', `${seg} num lingote que flutuava`, 'O lingote cai de novo no prato baixo.'); }
   }
   return null;
 }
-function calor(s, alvo, seg) {
-  const w = s.calor, j = /^b[0-2]$/.test(alvo) ? +alvo[1] : -1;
-  if (alvo === 't' && !w.t) nao('A tempestade está fria e quieta: não sobrou Calor nela.');
-  if (alvo === 't') nao('Perto demais: a tempestade cospe raios em quem chega a um sopro dela. Mas as grades da jaula são de ferro inteiro…');
-  if (!seg) {
-    if (alvo === 'g') {
-      if (w.g < 0) nao('As grades já se partiram.');
-      if (w.t > 0) { w.t--; s.folego = { a: 2, de: alvo, txt: 'o Calor da tempestade' };
-        return ac('Sorver', 'sorveu', 'o Calor da tempestade pelas grades de ferro', w.t ? 'A tempestade enfraquece.' : 'A tempestade se apaga, fria e cinzenta. As grades de ferro ainda estão mornas…'); }
-      if (w.g === 1) { w.g = 0; s.folego = { a: 2, de: alvo, txt: 'o Calor das grades' };
-        return ac('Sorver', 'sorveu', 'o Calor das grades', 'As grades ficam Ermas de Calor: brancas de geada, frias… e quebradiças.'); }
-      w.g = -1; return ac('Quebrar', 'quebrou', 'as grades geladas', 'O ferro sem Calor se parte como vidro. A pedra está livre.');
-    }
-    if (j >= 0) { if (!w.b[j]) nao('O braseiro está frio: não há Calor nele.'); w.b[j] = 0; s.folego = { a: 2, de: alvo, txt: 'o Calor de um braseiro' };
-      return ac('Sorver', 'sorveu', 'o Calor de um braseiro', 'O braseiro se apaga.'); }
-    if (alvo === 'tel') { if (!w.tel) nao('O telescópio está congelado: não há Calor nele.'); w.tel = 0; s.folego = { a: 2, de: alvo, txt: 'o Calor do telescópio' };
-      return ac('Sorver', 'sorveu', 'o Calor do telescópio', 'A lente volta a congelar.'); }
-  } else {
-    if (j >= 0) { if (w.b[j]) nao('Este braseiro já arde: não aguenta mais Calor.'); w.b[j] = 1; return ac('Soprar', 'soprou', `${seg} num braseiro`, 'O braseiro acende.'); }
-    if (alvo === 'tel') { if (w.tel) nao('O telescópio já está quente: não aguenta mais Calor.'); w.tel = 1;
-      return ac('Soprar', 'soprou', `${seg} no telescópio`, 'O gelo da lente derrete, e o telescópio volta a mirar a tempestade congelada no horizonte.'); }
-    if (alvo === 'g') {
-      if (w.g === 0) { w.g = 1; return ac('Soprar', 'soprou', `${seg} nas grades`, 'O ferro volta a ficar morno e firme.'); }
-      if (w.g === 1 && w.t < 3) { w.t++; return ac('Soprar', 'soprou', `${seg} pelas grades, de volta na tempestade`, 'A tempestade volta a rugir.'); }
-      nao(w.g < 0 ? 'As grades já se partiram.' : 'A tempestade já está cheia de Calor.');
-    }
-  }
-  return null;
-}
-function coesao(s, alvo, seg) {
-  const w = s.coesao, cj = /^c[0-3]$/.test(alvo) ? +alvo[1] : -1, fj = /^f[0-4]$/.test(alvo) ? +alvo[1] : -1;
-  if (cj >= 0) {
-    if (w.c[cj] > 0) nao('Esta corrente está esticada numa fenda.');
-    if (!seg) {
-      if (w.c[cj] < 0) nao('Só sobrou ferrugem: a corrente não tem mais Coesão.');
-      w.c[cj] = -1; s.folego = { a: 3, de: alvo, txt: 'a Coesão de uma corrente' };
-      return ac('Sorver', 'sorveu', 'a Coesão de uma corrente solta', 'A corrente enferruja e se desfaz em pó vermelho.');
-    }
-    if (w.c[cj] === 0) nao('Esta corrente já está inteira.');
-    w.c[cj] = 0; return ac('Soprar', 'soprou', `${seg} na ferrugem`, 'O pó vermelho volta a ser corrente.');
-  }
-  if (fj >= 0) {
-    if (seg) nao('Enquanto seguram o Éter, não dá para mexer nas correntes. Soprem primeiro.');
-    const i = w.c.indexOf(fj + 1);
-    if (i >= 0) { w.c[i] = 0; return ac('Soltar', 'soltou', `a corrente ${NOME_FENDA[fj]}`, 'A corrente cai de volta no chão.'); }
-    const k = w.c.indexOf(0);
-    if (k < 0) nao('Não sobrou corrente solta no chão.');
-    w.c[k] = fj + 1; return ac('Esticar', 'esticou', `uma corrente ${NOME_FENDA[fj]}`, ligado(s) ? 'Agora há um caminho inteiro de corrente do chão até o peito.' : 'A corrente fica presa entre os dois.');
-  }
-  if (alvo === 'peito') {
-    if (!seg) {
-      if (!w.peito) nao('Não tirem a Coesão da estátua: ela viraria pó.');
-      if (!ligado(s)) nao('O Éter só corre pelo que é inteiro: nenhuma corrente liga o chão até o peito.');
-      w.peito--; s.folego = { a: 3, de: alvo, txt: 'a Coesão que voltava ao peito' };
-      return ac('Sorver', 'sorveu', 'de volta a Coesão do peito', 'Os fragmentos se afastam de novo.');
-    }
-    if (!ligado(s)) nao('O Éter só corre pelo que é inteiro: nenhuma corrente liga o chão até o peito. (Lei do Inteiro)');
-    w.peito++; return ac('Soprar', 'soprou', `${seg} pelo caminho de correntes até o peito`, w.peito >= 2 ? 'A estátua se refaz! O peito se fecha e a pedra é empurrada para fora.' : 'Os fragmentos estremecem e se aproximam, mas falta Coesão.');
-  }
-  if (alvo === 'frag') nao(seg ? 'O coração da estátua é o peito: é lá que o sopro precisa chegar.' : 'Se sorverem a Coesão de um fragmento, ele vira pó, e a estátua nunca mais se refaz.');
-  if (alvo === 'pilar') nao('Os pilares seguram as correntes no chão. Sem Coesão, desabam.');
-  return null;
-}
-function luz(s, alvo, seg, f) {
-  const w = s.luz, lj = /^l[0-5]$/.test(alvo) ? +alvo[1] : -1, mj = /^m[01]$/.test(alvo) ? +alvo[1] : -1;
-  const de = f?.de.slice(4) ?? '', dl = /^l[0-5]$/.test(de) ? +de[1] : -1, dm = /^m[01]$/.test(de) ? +de[1] : -1;
+function luz(s, alvo, seg, f) { // 2 cliques: sorver a luz do lampião aceso, soprar no espelho que tem bronze
+  const w = s.luz, lj = /^l[0-5]$/.test(alvo) ? +alvo[1] : -1, mj = /^m[01]$/.test(alvo) ? +alvo[1] : -1, dl = f ? +f.de.slice(-1) : -1;
   if (lj >= 0) {
     if (!seg) {
       if (!w.l[lj]) nao('O lampião está apagado: não há Luz nele.');
       w.l[lj] = 0; s.folego = { a: 4, de: alvo, txt: `a Luz do lampião de ${METAL[lj]}` };
-      return ac('Sorver', 'sorveu', `a Luz do lampião de ${METAL[lj]}`, 'O lampião se apaga.');
+      return ac('Sorver', 'sorveu', `a Luz do lampião de ${METAL[lj]}`, 'O lampião se apaga. A luz espera um lugar parecido com ela.');
     }
     if (w.l[lj]) nao('Este lampião já está aceso.');
-    if (dl >= 0 ? METAL[dl] !== METAL[lj] : !ESPELHO[dm].includes(METAL[lj]))
-      nao(`${dl >= 0 ? `A luz de um lampião de ${METAL[dl]}` : `A luz d${NOME_ESP[dm]}`} não reconhece o lampião de ${METAL[lj]}: não são semelhantes. (Lei da Semelhança)`);
-    w.l[lj] = 1;
-    return ac('Soprar', 'soprou', `${seg} no lampião de ${METAL[lj]}`, w.l.every(Boolean) ? 'Os seis lampiões ardem juntos: a porta de luz se abre!' : 'O lampião acende.');
+    if (METAL[dl] !== METAL[lj]) nao(`A luz do lampião de ${METAL[dl]} não reconhece o lampião de ${METAL[lj]}: não são semelhantes. (Lei da Semelhança)`);
+    w.l[lj] = 1; return ac('Soprar', 'soprou', `${seg} no lampião de ${METAL[lj]}`, 'O lampião acende.');
   }
   if (mj >= 0) {
-    if (!seg) {
-      if (!w.m[mj]) nao('O espelho está escuro: não guarda mais Luz.');
-      w.m[mj]--; s.folego = { a: 4, de: alvo, txt: `a Luz d${NOME_ESP[mj]}` };
-      return ac('Sorver', 'sorveu', `uma Luz d${NOME_ESP[mj]}`, 'O espelho escurece um pouco.');
-    }
-    if (dl >= 0 && !ESPELHO[mj].includes(METAL[dl])) nao(`A luz do lampião de ${METAL[dl]} não reconhece ${NOME_ESP[mj]}: não são semelhantes. (Lei da Semelhança)`);
-    if (w.m[mj] >= 3) nao('O espelho não guarda mais que três luzes.');
-    w.m[mj]++; return ac('Soprar', 'soprou', `${seg} n${NOME_ESP[mj]}`, 'O espelho brilha mais.');
+    if (!seg) nao('O espelho só devolve a luz que recebe.');
+    if (!ESPELHO[mj].includes(METAL[dl])) nao(`A luz do lampião de ${METAL[dl]} não reconhece ${NOME_ESP[mj]}: não são semelhantes. (Lei da Semelhança)`);
+    w.l = w.l.map(() => 1);
+    return ac('Soprar', 'soprou', `${seg} n${NOME_ESP[mj]}`, 'O espelho multiplica a luz: os seis lampiões ardem juntos e a porta de luz se abre!');
   }
-  if (alvo === 'porta') nao('A porta de luz só se abre com os seis lampiões acesos ao mesmo tempo.');
   return null;
 }
-function eco(s, alvo, seg) {
+function eco(s, alvo, seg) { // 2 cliques: sorver o livro do púlpito, soprar numa estante
   const w = s.eco, ej = /^e[0-2]$/.test(alvo) ? +alvo[1] : -1;
   if (alvo === 'livro') {
     if (!seg) {
@@ -401,16 +293,17 @@ function eco(s, alvo, seg) {
   }
   if (ej >= 0) {
     if (!seg) {
-      if (w.gravado !== ej) nao('Os livros desta estante estão em branco: Ermos de Eco. Não há memória para sorver. (Lei do Ermo)');
+      if (w.gravado !== ej) nao('Os livros desta estante estão em branco: não há memória para sorver.');
       w.gravado = -1; s.folego = { a: 5, de: alvo, txt: 'o Eco gravado na estante' };
       return ac('Sorver', 'sorveu', 'o Eco gravado na estante', 'Os livros voltam a ficar em branco.');
     }
     w.gravado = ej;
-    return ac('Soprar', 'soprou', `${seg} nos livros em branco`, 'O Eco se grava nas páginas e o arquivo volta a lembrar. Acima do púlpito, a Pedra do Eco aparece.');
+    return ac('Soprar', 'soprou', `${seg} nos livros em branco`, 'O Eco se grava nas páginas e o arquivo volta a lembrar.');
   }
   return null;
 }
-const ALA = [peso, impeto, calor, coesao, luz, eco];
+const arena = () => nao('Esta ala é uma arena: não há enigma aqui. Quando a luta acabar, o mestre libera a pedra.');
+const ALA = [peso, arena, arena, arena, luz, eco];
 const PREF = ['peso', 'imp', 'cal', 'coe', 'luz', 'eco'];
 
 /** O clique de alguém num alvo ("peso.L", "porta.s3", "soltar"). Muda o estado e devolve a frase; recusa com Recusa. */
@@ -440,7 +333,7 @@ function clique(s, id) {
   if (s.trava[k]) nao('O mestre ainda não liberou esta ala.');
   if (s.pedras[k]) nao('Esta ala já entregou a sua pedra.');
   if (alvo === 'pedra') {
-    if (!resolvida(s, k)) nao(`A Pedra ${DO(k)} ${NOMES[k]} ainda está presa. ${LEIS[k]}`);
+    if (!resolvida(s, k)) nao(`A Pedra ${DO(k)} ${NOMES[k]} ainda está presa: o mestre a faz aparecer quando ${ARENA[k] ? 'a luta acabar' : 'o enigma estiver resolvido'}.`);
     if (s.folego) nao(`Vocês ainda seguram ${s.folego.txt}. Soprem ou soltem antes.`);
     s.pedras[k] = 1;
     return ac('Pegar', 'pegou', `a Pedra ${DO(k)} ${NOMES[k]}`, `Ao tocá-la, um eco: “${ECOS[k]}”`);
@@ -461,7 +354,7 @@ function dica(s, id) {
   catch (e) { if (e instanceof Recusa) return { ok: false, txt: e.message }; throw e; }
 }
 
-/** Botões do mestre: reiniciar, resolver ou travar uma ala (0–5) ou a porta (6). */
+/** Botões do mestre: reiniciar, resolver (faz a pedra aparecer; na porta, põe as seis) ou travar uma ala (0–5) ou a porta (6). */
 function mestre(s, acao, k) {
   k = Number(k);
   if (!(Number.isInteger(k) && k >= 0 && k <= 6)) nao('Ala desconhecida.');
@@ -470,15 +363,14 @@ function mestre(s, acao, k) {
   if (s.folego && (k === 6 || s.folego.a === k)) s.folego = null;
   if (acao === 'reiniciar') {
     if (k === 6) s.pedras = s.pedras.map((p) => Math.min(p, 1));
-    else { s[CHAVE[k]] = novo()[CHAVE[k]]; s.pedras[k] = 0; }
+    else { s[CHAVE[k]] = novo()[CHAVE[k]]; s.pedras[k] = 0; s.lib[k] = false; }
   } else if (acao === 'resolver') {
-    if (k === 6) s.pedras = [2, 2, 2, 2, 2, 2];
-    else Object.assign(s, structuredClone(RESOLVIDO[k]));
+    if (k === 6) { s.pedras = [2, 2, 2, 2, 2, 2]; s.lib = s.lib.map(() => true); } // o mestre põe as seis pedras na porta
+    else { Object.assign(s, structuredClone(RESOLVIDO[k])); s.lib[k] = true; } // o cenário fica resolvido e a pedra aparece
   } else nao('Ação desconhecida.');
-  s.n++; s.visao = false; s.msg = `O mestre ${acao === 'reiniciar' ? 'reiniciou' : 'resolveu'} ${nome}.`;
+  s.n++; s.visao = false; s.msg = acao === 'reiniciar' ? `O mestre reiniciou ${nome}.` : k === 6 ? 'O mestre pôs as seis pedras na porta: ela se abre.' : `O mestre libera a Pedra ${DO(k)} ${NOMES[k]}.`;
 }
-
-return { NOMES, ECOS, LEIS, VISAO, FENDAS, Recusa, novo, resolvida, portaAberta, ligado, agir, dica, mestre };
+return { NOMES, ECOS, LEIS, VISAO, FENDAS, ARENA, Recusa, novo, feito, resolvida, portaAberta, agir, dica, mestre };
 })();
 
 // ---------------- peças que se mexem com os enigmas ----------------
@@ -1365,7 +1257,7 @@ function poser(S, t) {
     const D = DY.eco, w = S.eco, b = sm('eco.liv', w.livro ? 1 : 0.32, 1.5);
     tom(D.livro, [b, b, b]);
     D.est.forEach((k, i) => { const g = on(`eco.g${i}`, w.gravado === i, 1); tom(k, [1 + 0.1 * g, 1 - 0.02 * g, 1 + 0.5 * g], 0.22 * g); sumir(D.luz[i], `eco.l${i}`, w.gravado === i, 1); });
-    sumir(D.pedra, 'eco.pd', w.gravado >= 0 && !S.pedras[5], 1);
+    sumir(D.pedra, 'eco.pd', EN.resolvida(S, 5) && !S.pedras[5], 1);
   }
   { // Porta: encaixes acesos; com as seis, o raio acende e some, e as folhas deslizam para dentro dos pilares
     const D = DY.porta, aberta = EN.portaAberta(S), f = on('porta.f', aberta, 0.35);
@@ -1823,7 +1715,7 @@ const MARCAS = JOGO || Q.has('marcas');
 let EST = EN.novo(), MESTRE = SOLO, HL = 0, HOVER = null, ORIG = null, VISTO = null, FK = -1, ALA_H = -1; // FK: enigma aberto na tela (-1 = mapa)
 const FM = [], EV = [], PISCA = [];
 if (CAPTURE) { const e = Q.get('estado'); if (e === 'resolvido' || e === 'aberta') for (let k = 0; k < 6; k++) EN.mestre(EST, 'resolver', k); if (e === 'aberta') EN.mestre(EST, 'resolver', 6); }
-if (SOLO) try { const j = JSON.parse(localStorage.getItem('biblioteca-enigmas')); if (j?.v === 1) EST = j; } catch { /* estado novo */ }
+if (SOLO) try { const j = JSON.parse(localStorage.getItem('biblioteca-enigmas')); if (j?.v === 2) EST = j; } catch { /* estado novo */ }
 const guardar = () => { if (SOLO) try { localStorage.setItem('biblioteca-enigmas', JSON.stringify(EST)); } catch { /* sem espaço */ } };
 
 const ALA_DE = (id) => ['peso', 'imp', 'cal', 'coe', 'luz', 'eco', 'porta'].indexOf(id.split('.')[0]);
@@ -1832,8 +1724,12 @@ function util(h) { // vale clicar (e marcar) este ponto agora?
   if (!(EV[h.o] > 0.5) || (h.on && !h.on(EST))) return false;
   const k = ALA_DE(h.id);
   if (k === 6) return EST.pedras[+h.id.slice(-1)] === 1;
-  return !EST.pedras[k] && !EST.trava[k];
+  if (EST.pedras[k] || EST.trava[k]) return false;
+  if (UK !== EST || UN !== EST.n) { UK = EST; UN = EST.n; UOK.clear(); }
+  if (!UOK.has(h.id)) UOK.set(h.id, EN.dica(EST, h.id).ok); // só marca o que dá para fazer agora
+  return UOK.get(h.id);
 }
+let UK = null, UN = -1; const UOK = new Map();
 let tAnt = null;
 function atualizar(t) {
   SMDT = CAPTURE || tAnt === null ? 100 : clamp(t - tAnt, 0, 1); tAnt = t; // aba escondida: alcança o estado ao voltar
@@ -1935,7 +1831,7 @@ function painel() {
     hx.style.setProperty('--c', k < 6 ? css(VERT[k]) : '#ffe08a');
     if (k === 6) hx.style.setProperty('--p', np / 6);
     col.append(hx);
-    if (MESTRE) col.append(botao('↺', `Reiniciar: ${NOME_ALA[k]}`, () => mestreAcao('reiniciar', k)), botao('✓', `Resolver: ${NOME_ALA[k]}`, () => mestreAcao('resolver', k)), botao(EST.trava[k] ? '🔒' : '🔓', `${EST.trava[k] ? 'Liberar' : 'Selar'}: ${NOME_ALA[k]}`, () => mestreAcao('travar', k)));
+    if (MESTRE) col.append(botao('↺', `Reiniciar: ${NOME_ALA[k]}`, () => mestreAcao('reiniciar', k)), botao('✓', k === 6 ? 'Colocar as seis pedras na porta' : `Liberar a pedra: ${NOME_ALA[k]}`, () => mestreAcao('resolver', k)), botao(EST.trava[k] ? '🔒' : '🔓', `${EST.trava[k] ? 'Liberar' : 'Selar'}: ${NOME_ALA[k]}`, () => mestreAcao('travar', k)));
     if (MESTRE && EST.trava[k]) col.lastChild.className = 'selada';
     al.append(col);
   }
@@ -2042,7 +1938,7 @@ if (CAPTURE) {
   addEventListener('message', (ev) => {
     if (!NA_MESA || ev.source !== parent || !MESA.includes(ev.origin)) return;
     const m = ev.data; if (!m || typeof m !== 'object') return;
-    if (m.t === 'estado') { ORIG = ev.origin; EST = m.enigmas && m.enigmas.v === 1 ? m.enigmas : EN.novo(); MESTRE = m.mestre === true; mudou(); }
+    if (m.t === 'estado') { ORIG = ev.origin; EST = m.enigmas && m.enigmas.v === 2 ? m.enigmas : EN.novo(); MESTRE = m.mestre === true; mudou(); }
   });
   if (NA_MESA) for (const o of MESA) parent.postMessage({ t: 'pronto' }, o);
   if (!JOGO && $('enig')) $('enig').style.display = 'none';
