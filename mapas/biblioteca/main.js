@@ -191,6 +191,7 @@ const EN = (() => {
 // O grupo segura um só Fôlego por vez: clicar num objeto sem nada no Âmago sorve dele; segurando, sopra nele.
 // Teste: node enigmas.test.mjs
 const NOMES = ['Peso', 'Ímpeto', 'Calor', 'Coesão', 'Luz', 'Eco'];
+const DO = (k) => (k === 3 || k === 4 ? 'da' : 'do'); // da Coesão, da Luz
 const ECOS = ['Tudo o que se tira, se deve.', 'O vento só obedece a quem cala.', 'Não segure o que não pode carregar.', 'Nada atravessa o vazio sozinho.', 'O semelhante chama o semelhante.', 'Lembrem por nós.'];
 const LEIS = [
   'Lei da Troca: o que se sorve de um lugar precisa ser soprado em outro.',
@@ -371,19 +372,19 @@ function luz(s, alvo, seg, f) {
     }
     if (w.l[lj]) nao('Este lampião já está aceso.');
     if (dl >= 0 ? METAL[dl] !== METAL[lj] : !ESPELHO[dm].includes(METAL[lj]))
-      nao(`${dl >= 0 ? `A luz de um lampião de ${METAL[dl]}` : `A luz d${NOME_ESP[dm].slice(1)}`} não reconhece o lampião de ${METAL[lj]}: não são semelhantes. (Lei da Semelhança)`);
+      nao(`${dl >= 0 ? `A luz de um lampião de ${METAL[dl]}` : `A luz d${NOME_ESP[dm]}`} não reconhece o lampião de ${METAL[lj]}: não são semelhantes. (Lei da Semelhança)`);
     w.l[lj] = 1;
     return ac('Soprar', 'soprou', `${seg} no lampião de ${METAL[lj]}`, w.l.every(Boolean) ? 'Os seis lampiões ardem juntos: a porta de luz se abre!' : 'O lampião acende.');
   }
   if (mj >= 0) {
     if (!seg) {
       if (!w.m[mj]) nao('O espelho está escuro: não guarda mais Luz.');
-      w.m[mj]--; s.folego = { a: 4, de: alvo, txt: `a Luz d${NOME_ESP[mj].slice(1)}` };
-      return ac('Sorver', 'sorveu', `uma Luz d${NOME_ESP[mj].slice(1)}`, 'O espelho escurece um pouco.');
+      w.m[mj]--; s.folego = { a: 4, de: alvo, txt: `a Luz d${NOME_ESP[mj]}` };
+      return ac('Sorver', 'sorveu', `uma Luz d${NOME_ESP[mj]}`, 'O espelho escurece um pouco.');
     }
     if (dl >= 0 && !ESPELHO[mj].includes(METAL[dl])) nao(`A luz do lampião de ${METAL[dl]} não reconhece ${NOME_ESP[mj]}: não são semelhantes. (Lei da Semelhança)`);
     if (w.m[mj] >= 3) nao('O espelho não guarda mais que três luzes.');
-    w.m[mj]++; return ac('Soprar', 'soprou', `${seg} n${NOME_ESP[mj].slice(1)}`, 'O espelho brilha mais.');
+    w.m[mj]++; return ac('Soprar', 'soprou', `${seg} n${NOME_ESP[mj]}`, 'O espelho brilha mais.');
   }
   if (alvo === 'porta') nao('A porta de luz só se abre com os seis lampiões acesos ao mesmo tempo.');
   return null;
@@ -431,21 +432,21 @@ function clique(s, id) {
     const j = /^s[0-5]$/.test(alvo) ? +alvo[1] : nao('Alvo desconhecido.');
     if (s.folego) nao(`Vocês ainda seguram ${s.folego.txt}. Soprem ou soltem antes.`);
     if (s.pedras[j] === 2) nao('Esta pedra já está no encaixe.');
-    if (s.pedras[j] === 0) nao(`O encaixe espera a Pedra do ${NOMES[j]}.`);
+    if (s.pedras[j] === 0) nao(`O encaixe espera a Pedra ${DO(j)} ${NOMES[j]}.`);
     s.pedras[j] = 2;
-    return ac('Encaixar', 'encaixou', `a Pedra do ${NOMES[j]} na porta`, portaAberta(s) ? 'O emblema se acende: o raio desce pela nuvem e as folhas da porta se afastam sem tocar o chão.' : 'O encaixe acende na cor da pedra.');
+    return ac('Encaixar', 'encaixou', `a Pedra ${DO(j)} ${NOMES[j]} na porta`, portaAberta(s) ? 'O emblema se acende: o raio desce pela nuvem e as folhas da porta se afastam sem tocar o chão.' : 'O encaixe acende na cor da pedra.');
   }
   if (k < 0) nao('Alvo desconhecido.');
   if (s.trava[k]) nao('O mestre ainda não liberou esta ala.');
   if (s.pedras[k]) nao('Esta ala já entregou a sua pedra.');
   if (alvo === 'pedra') {
-    if (!resolvida(s, k)) nao(`A Pedra do ${NOMES[k]} ainda está presa. ${LEIS[k]}`);
+    if (!resolvida(s, k)) nao(`A Pedra ${DO(k)} ${NOMES[k]} ainda está presa. ${LEIS[k]}`);
     if (s.folego) nao(`Vocês ainda seguram ${s.folego.txt}. Soprem ou soltem antes.`);
     s.pedras[k] = 1;
-    return ac('Pegar', 'pegou', `a Pedra do ${NOMES[k]}`, `Ao tocá-la, um eco: “${ECOS[k]}”`);
+    return ac('Pegar', 'pegou', `a Pedra ${DO(k)} ${NOMES[k]}`, `Ao tocá-la, um eco: “${ECOS[k]}”`);
   }
   const f = s.folego;
-  if (f && f.a !== k) nao(`Vocês ainda seguram ${f.txt}, da ala do ${NOMES[f.a]}. Soprem lá ou soltem.`);
+  if (f && f.a !== k) nao(`Vocês ainda seguram ${f.txt}, da ala ${DO(f.a)} ${NOMES[f.a]}. Soprem lá ou soltem.`);
   const antes = f;
   if (f) s.folego = null;
   try {
@@ -464,7 +465,7 @@ function dica(s, id) {
 function mestre(s, acao, k) {
   k = Number(k);
   if (!(Number.isInteger(k) && k >= 0 && k <= 6)) nao('Ala desconhecida.');
-  const nome = k === 6 ? 'a porta' : `a ala do ${NOMES[k]}`;
+  const nome = k === 6 ? 'a porta' : `a ala ${DO(k)} ${NOMES[k]}`;
   if (acao === 'travar') { s.trava[k] = !s.trava[k]; s.n++; s.msg = `O mestre ${s.trava[k] ? 'selou' : 'liberou'} ${nome}.`; return; }
   if (s.folego && (k === 6 || s.folego.a === k)) s.folego = null;
   if (acao === 'reiniciar') {
