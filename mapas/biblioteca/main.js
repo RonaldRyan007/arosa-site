@@ -1852,16 +1852,35 @@ function mestreAcao(acao, k) {
 let abrir = () => {};
 
 // ---------------- monstros do tabletop: Three.js num canvas por cima do WebGPU, com a mesma câmera ----------------
-// Cada monstro com miniatura 3D fica na arena da sua ala (vários se espalham em arco). Some quando outra ala está aberta.
+// Peça com lugar escolhido (p3) fica onde o mestre clicou; personagens e peças sem miniatura viram peões da cor da peça.
+// Monstro sem lugar fica na arena da sua ala (vários se espalham em arco). Cada peça some quando outra ala está aberta.
 // ponytail: sem oclusão pelo cenário (é outro canvas); as arenas são abertas, então quase não aparece.
 const MONSTRO_ALA = { lastro: 0, corrupio: 1, 'tempestade-engaiolada': 2, remendada: 3, 'sem-lume': 4, 'bibliotecario-eco': 5 };
 const MONSTRO_ALT = { lastro: 8, corrupio: 6, 'tempestade-engaiolada': 8.5, remendada: 8.5, 'sem-lume': 9, 'bibliotecario-eco': 9 }; // altura no mapa: maiores que gente, menores que a estátua (15)
-let MON = null, MON_P = null;
+const PEAO = 4.2; // altura do peão: gente
+const temLugar = (p) => Array.isArray(p.p3) && p.p3.length === 3 && p.p3.every(Number.isFinite);
+const alturaDe = (p) => (Object.hasOwn(MONSTRO_ALT, p.modelo) ? MONSTRO_ALT[p.modelo] : PEAO);
+let MON = null, MON_P = null, COLOCAR = null, MIRA = null; // COLOCAR: nome da peça que o mestre está pondo; MIRA: ponto do chão sob o cursor
 function monstros(lista) {
-  const pecas = lista.filter((p) => p && typeof p.id === 'string' && Object.hasOwn(MONSTRO_ALA, p.modelo)).slice(0, 24);
-  if (!pecas.length && !MON) return;
+  const pecas = lista.filter((p) => p && typeof p.id === 'string' && (temLugar(p) || Object.hasOwn(MONSTRO_ALA, p.modelo))).slice(0, 60);
+  if (!pecas.length && !MON && COLOCAR === null) return;
   (MON_P ??= criarMonstros()).then((m) => { MON = m; m.pecas(pecas); }).catch((e) => console.error('monstros', e));
 }
+// O chão onde se pode pôr uma peça: o topo de cada ala e a ilha central (discos planos).
+// ponytail: discos em vez do relevo de verdade (degraus da praça, pedras): basta para pôr peças; raio nos triângulos se precisar de precisão.
+function chao(cx, cy) {
+  const { o, d } = raio(cx, cy);
+  let best = null, bt = Infinity;
+  for (const [c, r, k] of [...WINGS.map((W) => [W.top, W.R * 0.92, W.k]), [[0, 0, 0], CR * 0.92, 6]]) {
+    if (Math.abs(d[1]) < 1e-4) continue;
+    const t = (c[1] - o[1]) / d[1];
+    if (t <= 0 || t >= bt) continue;
+    const q = add(o, scl(d, t));
+    if (Math.hypot(q[0] - c[0], q[2] - c[2]) <= r) { bt = t; best = { p: q.map((v) => Math.round(v * 100) / 100), ala: k }; }
+  }
+  return best;
+}
+const alaDe = (p) => { for (const W of WINGS) if (Math.hypot(p[0] - W.x, p[2] - W.z) <= W.R * 1.2) return W.k; return 6; };
 async function criarMonstros() {
   const T = await import('three'); // import map em index.html (jsDelivr, a mesma versão da home)
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
@@ -1880,7 +1899,16 @@ async function criarMonstros() {
     o.position.set(-c.x, -b.min.y, -c.z);
     const raiz = new T.Group(); raiz.add(o); raiz.scale.setScalar(MONSTRO_ALT[k] / sz.y); return raiz;
   }));
-  const vivos = new Map(); // id -> { g, ala, p, rotulo }
+  const vivos = new Map(); // id -> { g, ala, p, rotulo, chave }
+  const peao = (cor) => { // base, corpo e cabeça na cor da peça
+    const g = new T.Group(), m = new T.MeshStandardMaterial({ color: cor, roughness: 0.55, metalness: 0.1 });
+    const base = new T.Mesh(new T.CylinderGeometry(1.5, 1.7, 0.45, 28), new T.MeshStandardMaterial({ color: 0x2a2236, roughness: 0.7 }));
+    const corpo = new T.Mesh(new T.CylinderGeometry(0.55, 1.15, 2.6, 24), m), cab = new T.Mesh(new T.SphereGeometry(0.75, 24, 16), m);
+    base.position.y = 0.22; corpo.position.y = 0.45 + 1.3; cab.position.y = 0.45 + 2.6 + 0.6;
+    g.add(base, corpo, cab); return g;
+  };
+  const mira = new T.Mesh(new T.RingGeometry(1.6, 2.2, 40), new T.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85, side: T.DoubleSide, depthTest: false }));
+  mira.rotation.x = -Math.PI / 2; mira.visible = false; cena.add(mira);
   const rotulos = document.createElement('div'); rotulos.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1;font:13px Georgia,serif;color:#f3e6d6;text-shadow:0 1px 3px #000';
   document.body.append(rotulos);
   const lugar = (k, i, n) => { // em frente ao centro da ala, virado para a câmera do enigma
@@ -1890,34 +1918,43 @@ async function criarMonstros() {
   };
   return {
     pecas(lista) {
-      const porAla = {};
-      for (const p of lista) (porAla[MONSTRO_ALA[p.modelo]] ??= []).push(p);
-      for (const [id, v] of vivos) if (!lista.some((p) => p.id === id && p.modelo === v.p.modelo)) { cena.remove(v.g); v.rotulo.remove(); vivos.delete(id); }
-      for (const [k, ps] of Object.entries(porAla)) ps.forEach((p, i) => {
+      const porAla = {}, chave = (p) => (Object.hasOwn(MONSTRO_ALT, p.modelo) ? p.modelo : `peao:${p.cor}`);
+      for (const p of lista) if (!temLugar(p)) (porAla[MONSTRO_ALA[p.modelo]] ??= []).push(p);
+      for (const [id, v] of vivos) if (!lista.some((p) => p.id === id && chave(p) === v.chave)) { cena.remove(v.g); v.rotulo.remove(); vivos.delete(id); }
+      const pos = (p) => { // [posição, giro, ala, índice para escalonar o rótulo]
+        if (temLugar(p)) { const k = alaDe(p.p3), c = k < 6 ? WINGS[k].top : [0, 0, 0]; return [p.p3, Math.atan2(c[0] - p.p3[0], c[2] - p.p3[2]) + Math.PI, k, 0]; }
+        const k = MONSTRO_ALA[p.modelo], ps = porAla[k], i = ps.indexOf(p), l = lugar(k, i, ps.length);
+        return [l.pos, l.yaw, k, i];
+      };
+      for (const p of lista) {
         let v = vivos.get(p.id);
+        const [xyz, yaw, ala, i] = pos(p);
         if (!v) {
-          v = { g: new T.Group(), ala: +k, p, rotulo: document.createElement('div') };
+          v = { g: new T.Group(), p, chave: chave(p), rotulo: document.createElement('div') };
           v.rotulo.style.cssText = 'position:absolute;transform:translate(-50%,-100%);white-space:nowrap;padding:2px 7px;border-radius:8px;background:#120e22b3;border:1px solid #ffe08a40';
           rotulos.append(v.rotulo); cena.add(v.g); vivos.set(p.id, v);
-          modelo(p.modelo).then((m) => v.g.add(m.clone()));
+          if (Object.hasOwn(MONSTRO_ALT, p.modelo)) modelo(p.modelo).then((m) => v.g.add(m.clone()));
+          else v.g.add(peao(/^#[0-9a-f]{6}$/i.test(p.cor) ? p.cor : '#6a4c93'));
         }
-        v.p = p; v.i = i; const { pos, yaw } = lugar(+k, i, ps.length);
-        v.g.position.set(...pos); v.g.rotation.set(0, yaw, 0);
+        v.p = p; v.i = i; v.ala = ala;
+        v.g.position.set(...xyz); v.g.rotation.set(0, yaw, 0);
         const caido = p.pvMax > 0 && p.pv >= p.pvMax; // todos os PV marcados: tomba
         if (caido) v.g.rotation.z = Math.PI / 2 - 0.12; // tomba de lado
         v.g.traverse((o) => { if (o.material) { o.material.transparent = p.oculto || caido; o.material.opacity = p.oculto ? 0.45 : caido ? 0.7 : 1; } });
         v.rotulo.textContent = [p.nome, p.pvMax > 0 ? `PV ${p.pv}/${p.pvMax}` : ''].filter(Boolean).join(' · ');
-      });
+      }
     },
     desenhar() {
-      if (!vivos.size) { cv.style.display = rotulos.style.display = 'none'; return; }
+      mira.visible = COLOCAR !== null && !!MIRA;
+      if (mira.visible) mira.position.set(MIRA[0], MIRA[1] + 0.15, MIRA[2]);
+      if (!vivos.size && !mira.visible) { cv.style.display = rotulos.style.display = 'none'; return; }
       cv.style.display = rotulos.style.display = '';
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (cv.width !== Math.round(w * Math.min(devicePixelRatio, 1.5))) { gl.setPixelRatio(Math.min(devicePixelRatio, 1.5)); gl.setSize(w, h, false); }
       cam.fov = view.fov; cam.aspect = w / h; cam.position.set(...view.eye); cam.lookAt(...view.target); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       for (const v of vivos.values()) {
         v.g.visible = FK < 0 || FK === v.ala;
-        const q = new T.Vector3(...v.g.position.toArray()).add(new T.Vector3(0, MONSTRO_ALT[v.p.modelo] * (v.g.rotation.z ? 0.35 : 1) + 1 + (v.i % 2) * 2.2, 0)).project(cam);
+        const q = new T.Vector3(...v.g.position.toArray()).add(new T.Vector3(0, alturaDe(v.p) * (v.g.rotation.z ? 0.35 : 1) + 1 + (v.i % 2) * 2.2, 0)).project(cam);
         const ok = v.g.visible && v.rotulo.textContent && q.z < 1 && len(sub(view.eye, v.g.position.toArray())) < 260;
         v.rotulo.style.display = ok ? '' : 'none';
         if (ok) { v.rotulo.style.left = `${(q.x + 1) * 50}%`; v.rotulo.style.top = `${(1 - q.y) * 50}%`; }
@@ -1983,6 +2020,7 @@ if (CAPTURE) {
   let drag = null;
   const stopTour = () => { tour = false; if (FK < 0) anim = null; };
   const passar = (e) => {
+    if (COLOCAR !== null) { MIRA = chao(e.clientX, e.clientY)?.p ?? null; canvas.style.cursor = MIRA ? 'crosshair' : 'not-allowed'; return; }
     if (FK >= 0) { const h = mirar(e.clientX, e.clientY); HOVER = h; HL = h ? h.o : 0; canvas.style.cursor = h ? 'pointer' : ''; return; }
     ALA_H = mirarAla(e.clientX, e.clientY); canvas.style.cursor = ALA_H >= 0 ? 'pointer' : '';
   };
@@ -1990,6 +2028,7 @@ if (CAPTURE) {
   canvas.addEventListener('pointerup', (e) => {
     const d = drag; drag = null;
     if (!JOGO || !d || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) >= 6) return;
+    if (COLOCAR !== null) { const c = chao(e.clientX, e.clientY); if (c && ORIG) parent.postMessage({ t: 'lugar', p: c.p }, ORIG); return; } // o mestre pondo uma peça: o clique é o lugar
     if (FK < 0) { const mp = MON?.pick(e.clientX, e.clientY); if (mp) { if (ORIG) parent.postMessage({ t: 'peca', id: mp }, ORIG); return; } const k = mirarAla(e.clientX, e.clientY); if (k >= 0) abrir(k); return; }
     const mp = MON?.pick(e.clientX, e.clientY); if (mp) { if (ORIG) parent.postMessage({ t: 'peca', id: mp }, ORIG); return; }
     const h = mirar(e.clientX, e.clientY); if (h) { acionar(h.id, centro(h)); passar(e); }
@@ -2011,7 +2050,7 @@ if (CAPTURE) {
   addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLElement && e.target.closest('button')) return;
     const k = e.key.toLowerCase();
-    if (k === 'escape') { fechar(); return; }
+    if (k === 'escape') { if (COLOCAR !== null) { if (ORIG) parent.postMessage({ t: 'lugar', p: null }, ORIG); return; } fechar(); return; }
     if (k === 'h') { for (const id of ['hud', 'enig']) { const hd = $(id); if (hd) hd.style.display = hd.style.display === 'none' ? '' : 'none'; } return; }
     if (FK >= 0) return; // na tela do enigma a câmera só gira em volta dele
     if (k >= '1' && k <= '6') { tour = false; goTo(+k - 1, performance.now() / 1000); return; }
@@ -2024,6 +2063,14 @@ if (CAPTURE) {
   addEventListener('message', (ev) => {
     if (!NA_MESA || ev.source !== parent || !MESA.includes(ev.origin)) return;
     const m = ev.data; if (!m || typeof m !== 'object') return;
+    if (m.t === 'colocar') { // o mestre escolheu "colocar" na mesa: o próximo clique no chão é o lugar da peça
+      COLOCAR = typeof m.nome === 'string' ? m.nome.slice(0, 80) : null; MIRA = null; canvas.style.cursor = '';
+      const av = $('colocar-aviso') ?? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'colocar-aviso' }));
+      av.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:3;pointer-events:none;padding:6px 14px;border-radius:10px;background:#120e22d9;border:1px solid #ffe08a80;color:#f3e6d6;font:14px Georgia,serif';
+      av.style.display = COLOCAR === null ? 'none' : ''; av.textContent = `Clique no chão onde ${COLOCAR || 'a peça'} vai ficar · arrastar gira a câmera · Esc cancela`;
+      if (COLOCAR !== null) MON_P ??= criarMonstros().then((x) => (MON = x)); // a marca no chão usa o canvas das peças
+      return;
+    }
     if (m.t === 'estado') { ORIG = ev.origin; monstros(Array.isArray(m.pecas) ? m.pecas : []); EST = m.enigmas && m.enigmas.v === 2 ? m.enigmas : EN.novo(); MESTRE = m.mestre === true; mudou(); }
   });
   if (NA_MESA) for (const o of MESA) parent.postMessage({ t: 'pronto' }, o);
