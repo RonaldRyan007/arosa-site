@@ -1859,9 +1859,9 @@ const MONSTRO_ALA = { lastro: 0, corrupio: 1, 'tempestade-engaiolada': 2, remend
 const MONSTRO_ALT = { lastro: 8, corrupio: 6, 'tempestade-engaiolada': 8.5, remendada: 8.5, 'sem-lume': 9, 'bibliotecario-eco': 9 }; // altura no mapa: maiores que gente, menores que a estátua (15)
 const PEAO = 4.2; // altura do peão: gente
 const temLugar = (p) => Array.isArray(p.p3) && p.p3.length === 3 && p.p3.every(Number.isFinite);
-const TOKEN = 5; // diâmetro do token 2D
+const TOKEN = 9; // lado do token quadrado: do tamanho de um monstro, para a imagem aparecer de longe
 const eToken = (p) => p.token === true;
-const alturaDe = (p) => (eToken(p) ? TOKEN + 0.6 : Object.hasOwn(MONSTRO_ALT, p.modelo) ? MONSTRO_ALT[p.modelo] : PEAO);
+const alturaDe = (p) => (eToken(p) ? TOKEN + 0.8 : Object.hasOwn(MONSTRO_ALT, p.modelo) ? MONSTRO_ALT[p.modelo] : PEAO);
 let MON = null, MON_P = null, COLOCAR = null, MIRA = null; // COLOCAR: nome da peça que o mestre está pondo; MIRA: ponto do chão sob o cursor
 function monstros(lista) {
   const pecas = lista.filter((p) => p && typeof p.id === 'string' && (temLugar(p) || Object.hasOwn(MONSTRO_ALA, p.modelo))).slice(0, 60);
@@ -1909,22 +1909,23 @@ async function criarMonstros() {
     base.position.y = 0.22; corpo.position.y = 0.45 + 1.3; cab.position.y = 0.45 + 2.6 + 0.6;
     g.add(base, corpo, cab); return g;
   };
-  const token = (p) => { // disco com a imagem (ou emoji/inicial) e borda na cor da peça, sempre de frente para a câmera
-    const g = new T.Group(), S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const token = (p) => { // placa quadrada e grossa com a imagem (ou emoji/inicial), borda na cor da peça; gira para encarar a câmera
+    const g = new T.Group(), S = 512, c = document.createElement('canvas'); c.width = c.height = S;
     const x = c.getContext('2d'), cor = /^#[0-9a-f]{6}$/i.test(p.cor) ? p.cor : '#6a4c93', tex = new T.CanvasTexture(c);
-    tex.colorSpace = T.SRGBColorSpace;
+    tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+    const B = 22; // borda
     const pintar = (im) => {
-      x.clearRect(0, 0, S, S); x.save(); x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 10, 0, Math.PI * 2); x.fillStyle = '#1c1630'; x.fill(); x.clip();
-      if (im) { const k = Math.max(S / im.width, S / im.height); x.drawImage(im, (S - im.width * k) / 2, (S - im.height * k) / 2, im.width * k, im.height * k); }
-      else { x.fillStyle = cor; x.globalAlpha = 0.35; x.fillRect(0, 0, S, S); x.globalAlpha = 1; x.fillStyle = '#f3e6d6'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '120px Georgia, serif'; x.fillText(String(p.emoji || (p.nome || '?')[0] || '?').slice(0, 8), S / 2, S / 2 + 6); }
-      x.restore(); x.lineWidth = 12; x.strokeStyle = cor; x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 8, 0, Math.PI * 2); x.stroke();
+      x.fillStyle = cor; x.fillRect(0, 0, S, S); x.fillStyle = '#1c1630'; x.fillRect(B, B, S - 2 * B, S - 2 * B);
+      if (im) { const k = Math.max((S - 2 * B) / im.width, (S - 2 * B) / im.height); x.save(); x.beginPath(); x.rect(B, B, S - 2 * B, S - 2 * B); x.clip(); x.drawImage(im, (S - im.width * k) / 2, (S - im.height * k) / 2, im.width * k, im.height * k); x.restore(); }
+      else { x.fillStyle = cor; x.globalAlpha = 0.35; x.fillRect(B, B, S - 2 * B, S - 2 * B); x.globalAlpha = 1; x.fillStyle = '#f3e6d6'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '240px Georgia, serif'; x.fillText(String(p.emoji || (p.nome || '?')[0] || '?').slice(0, 8), S / 2, S / 2 + 12); }
       tex.needsUpdate = true;
     };
     pintar(null);
     if (p.imagem instanceof Blob && p.imagem.type.startsWith('image/') && p.imagem.size < 16e6) createImageBitmap(p.imagem).then(pintar).catch(() => {});
-    const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true })); sp.scale.set(TOKEN, TOKEN, 1); sp.position.y = TOKEN / 2 + 0.5;
-    const base = new T.Mesh(new T.CylinderGeometry(1.6, 1.8, 0.4, 28), new T.MeshStandardMaterial({ color: cor, roughness: 0.6 })); base.position.y = 0.2;
-    g.add(sp, base); return g;
+    const face = new T.MeshBasicMaterial({ map: tex }), lado = new T.MeshStandardMaterial({ color: cor, roughness: 0.5 });
+    const placa = new T.Mesh(new T.BoxGeometry(TOKEN, TOKEN, 0.6), [lado, lado, lado, lado, face, face]); placa.position.y = 0.8 + TOKEN / 2;
+    const base = new T.Mesh(new T.BoxGeometry(TOKEN * 0.7, 0.8, 2.4), new T.MeshStandardMaterial({ color: 0x2a2236, roughness: 0.7 })); base.position.y = 0.4;
+    g.add(placa, base); g.userData.encara = true; return g;
   };
   const mira = new T.Mesh(new T.RingGeometry(1.6, 2.2, 40), new T.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85, side: T.DoubleSide, depthTest: false }));
   mira.rotation.x = -Math.PI / 2; mira.visible = false; cena.add(mira);
@@ -1960,7 +1961,7 @@ async function criarMonstros() {
         v.g.position.set(...xyz); v.g.rotation.set(0, yaw, 0);
         const caido = p.pvMax > 0 && p.pv >= p.pvMax; // todos os PV marcados: tomba
         if (caido && !eToken(p)) v.g.rotation.z = Math.PI / 2 - 0.12; // tomba de lado (o token só fica apagado)
-        v.g.traverse((o) => { if (o.material) { o.material.transparent = o.isSprite || p.oculto || caido; o.material.opacity = p.oculto ? 0.45 : caido ? 0.7 : 1; } });
+        v.g.traverse((o) => { for (const mt of [o.material].flat()) if (mt) { mt.transparent = p.oculto || caido; mt.opacity = p.oculto ? 0.45 : caido ? 0.7 : 1; } });
         v.rotulo.textContent = [p.nome, p.pvMax > 0 ? `PV ${p.pv}/${p.pvMax}` : ''].filter(Boolean).join(' · ');
       }
     },
@@ -1974,6 +1975,7 @@ async function criarMonstros() {
       cam.fov = view.fov; cam.aspect = w / h; cam.position.set(...view.eye); cam.lookAt(...view.target); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       for (const v of vivos.values()) {
         v.g.visible = FK < 0 || FK === v.ala;
+        if (v.g.children[0]?.userData.encara) v.g.rotation.y = Math.atan2(view.eye[0] - v.g.position.x, view.eye[2] - v.g.position.z); // token sempre de frente
         const q = new T.Vector3(...v.g.position.toArray()).add(new T.Vector3(0, alturaDe(v.p) * (v.g.rotation.z ? 0.35 : 1) + 1 + (v.i % 2) * 2.2, 0)).project(cam);
         const ok = v.g.visible && v.rotulo.textContent && q.z < 1 && len(sub(view.eye, v.g.position.toArray())) < 260;
         v.rotulo.style.display = ok ? '' : 'none';
@@ -1981,6 +1983,7 @@ async function criarMonstros() {
       }
       gl.render(cena, cam);
     },
+    mover(id, xyz) { const v = vivos.get(id); if (v) v.g.position.set(...xyz); }, // arrastando: a peça segue o cursor antes do servidor confirmar
     pick(cx, cy) { // o monstro sob o cursor (id da peça) ou null
       if (!vivos.size) return null;
       const r = canvas.getBoundingClientRect(), rc = new T.Raycaster();
@@ -2041,11 +2044,24 @@ if (CAPTURE) {
   const stopTour = () => { tour = false; if (FK < 0) anim = null; };
   const passar = (e) => {
     if (COLOCAR !== null) { MIRA = chao(e.clientX, e.clientY)?.p ?? null; canvas.style.cursor = MIRA ? 'crosshair' : 'not-allowed'; return; }
+    if (MESTRE && NA_MESA && MON?.pick(e.clientX, e.clientY)) { canvas.style.cursor = 'grab'; return; } // peça: dá para arrastar
     if (FK >= 0) { const h = mirar(e.clientX, e.clientY); HOVER = h; HL = h ? h.o : 0; canvas.style.cursor = h ? 'pointer' : ''; return; }
     ALA_H = mirarAla(e.clientX, e.clientY); canvas.style.cursor = ALA_H >= 0 ? 'pointer' : '';
   };
-  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }; canvas.setPointerCapture(e.pointerId); stopTour(); });
+  let leva = null; // o mestre arrastando uma peça: { id, p (último ponto do chão), x0, y0 }
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId); stopTour();
+    const id = NA_MESA && MESTRE && COLOCAR === null ? MON?.pick(e.clientX, e.clientY) : null;
+    if (id) { leva = { id, p: null, x0: e.clientX, y0: e.clientY }; canvas.style.cursor = 'grabbing'; return; }
+    drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+  });
   canvas.addEventListener('pointerup', (e) => {
+    if (leva) { // soltou a peça: arrastou até o chão = muda de lugar; só clicou = abre a peça no painel
+      const l = leva; leva = null; canvas.style.cursor = '';
+      const moveu = Math.hypot(e.clientX - l.x0, e.clientY - l.y0) >= 6;
+      if (ORIG) parent.postMessage(moveu && l.p ? { t: 'mover', id: l.id, p: l.p } : { t: 'peca', id: l.id }, ORIG);
+      return;
+    }
     const d = drag; drag = null;
     if (!JOGO || !d || Math.hypot(e.clientX - d.x0, e.clientY - d.y0) >= 6) return;
     if (COLOCAR !== null) { const c = chao(e.clientX, e.clientY); if (c && ORIG) parent.postMessage({ t: 'lugar', p: c.p }, ORIG); return; } // o mestre pondo uma peça: o clique é o lugar
@@ -2055,6 +2071,7 @@ if (CAPTURE) {
   });
   canvas.addEventListener('pointerleave', () => { HOVER = null; HL = 0; ALA_H = -1; });
   canvas.addEventListener('pointermove', (e) => {
+    if (leva) { const c = chao(e.clientX, e.clientY); if (c) { leva.p = c.p; MON?.mover(leva.id, c.p); } return; }
     if (!drag) { if (JOGO) passar(e); return; }
     const dx = (e.clientX - drag.x) * 0.005, dy = (e.clientY - drag.y) * 0.005; drag.x = e.clientX; drag.y = e.clientY;
     const o = sub(view.eye, view.target), r = len(o); let yaw = Math.atan2(o[0], o[2]), pit = Math.asin(clamp(o[1] / r, -1, 1));
