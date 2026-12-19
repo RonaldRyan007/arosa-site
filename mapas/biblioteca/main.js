@@ -1859,7 +1859,9 @@ const MONSTRO_ALA = { lastro: 0, corrupio: 1, 'tempestade-engaiolada': 2, remend
 const MONSTRO_ALT = { lastro: 8, corrupio: 6, 'tempestade-engaiolada': 8.5, remendada: 8.5, 'sem-lume': 9, 'bibliotecario-eco': 9 }; // altura no mapa: maiores que gente, menores que a estátua (15)
 const PEAO = 4.2; // altura do peão: gente
 const temLugar = (p) => Array.isArray(p.p3) && p.p3.length === 3 && p.p3.every(Number.isFinite);
-const alturaDe = (p) => (Object.hasOwn(MONSTRO_ALT, p.modelo) ? MONSTRO_ALT[p.modelo] : PEAO);
+const TOKEN = 5; // diâmetro do token 2D
+const eToken = (p) => p.token === true;
+const alturaDe = (p) => (eToken(p) ? TOKEN + 0.6 : Object.hasOwn(MONSTRO_ALT, p.modelo) ? MONSTRO_ALT[p.modelo] : PEAO);
 let MON = null, MON_P = null, COLOCAR = null, MIRA = null; // COLOCAR: nome da peça que o mestre está pondo; MIRA: ponto do chão sob o cursor
 function monstros(lista) {
   const pecas = lista.filter((p) => p && typeof p.id === 'string' && (temLugar(p) || Object.hasOwn(MONSTRO_ALA, p.modelo))).slice(0, 60);
@@ -1907,6 +1909,23 @@ async function criarMonstros() {
     base.position.y = 0.22; corpo.position.y = 0.45 + 1.3; cab.position.y = 0.45 + 2.6 + 0.6;
     g.add(base, corpo, cab); return g;
   };
+  const token = (p) => { // disco com a imagem (ou emoji/inicial) e borda na cor da peça, sempre de frente para a câmera
+    const g = new T.Group(), S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+    const x = c.getContext('2d'), cor = /^#[0-9a-f]{6}$/i.test(p.cor) ? p.cor : '#6a4c93', tex = new T.CanvasTexture(c);
+    tex.colorSpace = T.SRGBColorSpace;
+    const pintar = (im) => {
+      x.clearRect(0, 0, S, S); x.save(); x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 10, 0, Math.PI * 2); x.fillStyle = '#1c1630'; x.fill(); x.clip();
+      if (im) { const k = Math.max(S / im.width, S / im.height); x.drawImage(im, (S - im.width * k) / 2, (S - im.height * k) / 2, im.width * k, im.height * k); }
+      else { x.fillStyle = cor; x.globalAlpha = 0.35; x.fillRect(0, 0, S, S); x.globalAlpha = 1; x.fillStyle = '#f3e6d6'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '120px Georgia, serif'; x.fillText(String(p.emoji || (p.nome || '?')[0] || '?').slice(0, 8), S / 2, S / 2 + 6); }
+      x.restore(); x.lineWidth = 12; x.strokeStyle = cor; x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 8, 0, Math.PI * 2); x.stroke();
+      tex.needsUpdate = true;
+    };
+    pintar(null);
+    if (p.imagem instanceof Blob && p.imagem.type.startsWith('image/') && p.imagem.size < 16e6) createImageBitmap(p.imagem).then(pintar).catch(() => {});
+    const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true })); sp.scale.set(TOKEN, TOKEN, 1); sp.position.y = TOKEN / 2 + 0.5;
+    const base = new T.Mesh(new T.CylinderGeometry(1.6, 1.8, 0.4, 28), new T.MeshStandardMaterial({ color: cor, roughness: 0.6 })); base.position.y = 0.2;
+    g.add(sp, base); return g;
+  };
   const mira = new T.Mesh(new T.RingGeometry(1.6, 2.2, 40), new T.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.85, side: T.DoubleSide, depthTest: false }));
   mira.rotation.x = -Math.PI / 2; mira.visible = false; cena.add(mira);
   const rotulos = document.createElement('div'); rotulos.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1;font:13px Georgia,serif;color:#f3e6d6;text-shadow:0 1px 3px #000';
@@ -1918,7 +1937,7 @@ async function criarMonstros() {
   };
   return {
     pecas(lista) {
-      const porAla = {}, chave = (p) => (Object.hasOwn(MONSTRO_ALT, p.modelo) ? p.modelo : `peao:${p.cor}`);
+      const porAla = {}, chave = (p) => (eToken(p) ? `token:${p.img}:${p.cor}:${p.emoji}:${p.nome}` : Object.hasOwn(MONSTRO_ALT, p.modelo) ? p.modelo : `peao:${p.cor}`);
       for (const p of lista) if (!temLugar(p)) (porAla[MONSTRO_ALA[p.modelo]] ??= []).push(p);
       for (const [id, v] of vivos) if (!lista.some((p) => p.id === id && chave(p) === v.chave)) { cena.remove(v.g); v.rotulo.remove(); vivos.delete(id); }
       const pos = (p) => { // [posição, giro, ala, índice para escalonar o rótulo]
@@ -1933,14 +1952,15 @@ async function criarMonstros() {
           v = { g: new T.Group(), p, chave: chave(p), rotulo: document.createElement('div') };
           v.rotulo.style.cssText = 'position:absolute;transform:translate(-50%,-100%);white-space:nowrap;padding:2px 7px;border-radius:8px;background:#120e22b3;border:1px solid #ffe08a40';
           rotulos.append(v.rotulo); cena.add(v.g); vivos.set(p.id, v);
-          if (Object.hasOwn(MONSTRO_ALT, p.modelo)) modelo(p.modelo).then((m) => v.g.add(m.clone()));
+          if (eToken(p)) v.g.add(token(p));
+          else if (Object.hasOwn(MONSTRO_ALT, p.modelo)) modelo(p.modelo).then((m) => v.g.add(m.clone()));
           else v.g.add(peao(/^#[0-9a-f]{6}$/i.test(p.cor) ? p.cor : '#6a4c93'));
         }
         v.p = p; v.i = i; v.ala = ala;
         v.g.position.set(...xyz); v.g.rotation.set(0, yaw, 0);
         const caido = p.pvMax > 0 && p.pv >= p.pvMax; // todos os PV marcados: tomba
-        if (caido) v.g.rotation.z = Math.PI / 2 - 0.12; // tomba de lado
-        v.g.traverse((o) => { if (o.material) { o.material.transparent = p.oculto || caido; o.material.opacity = p.oculto ? 0.45 : caido ? 0.7 : 1; } });
+        if (caido && !eToken(p)) v.g.rotation.z = Math.PI / 2 - 0.12; // tomba de lado (o token só fica apagado)
+        v.g.traverse((o) => { if (o.material) { o.material.transparent = o.isSprite || p.oculto || caido; o.material.opacity = p.oculto ? 0.45 : caido ? 0.7 : 1; } });
         v.rotulo.textContent = [p.nome, p.pvMax > 0 ? `PV ${p.pv}/${p.pvMax}` : ''].filter(Boolean).join(' · ');
       }
     },
